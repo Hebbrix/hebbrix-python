@@ -16,6 +16,11 @@ called, so it cannot ignore the flag.
 ``answer_context`` renders the end user's standing profile beside those rows,
 so a preference that did not rank for this message still reaches the model.
 
+A search that sent ``known_memories`` returns the rows you already hold in
+``known_unchanged``, by id. They are evidence as they would be in ``results``:
+``decision.held_memories`` lists the ones to answer from (your copies are their
+content), and ``answer_context(..., known=held)`` renders them from your copies.
+
 ``search()`` returns only the rows, without the fields this needs; use
 ``search_with_proof()`` or ``reason()``. The decision is derived from the
 response alone: nothing here calls the API, and it fails closed on a response it
@@ -82,6 +87,12 @@ class AnswerDecision:
     context: List[Dict[str, Any]] = field(default_factory=list)
     # Reason only: context for a decision it could not verify, with citations.
     cited_context: Optional[str] = None
+    # Searches that sent ``known_memories``: the rows of ``known_unchanged`` safe
+    # to answer from, in page order (id, rank, score, evidence_role): your copy
+    # of each is its content. Empty unless ``answer`` is true.
+    held_memories: List[Dict[str, Any]] = field(default_factory=list)
+    # The other rows of ``known_unchanged``: context, never to answer from.
+    held_context: List[Dict[str, Any]] = field(default_factory=list)
 
     def __bool__(self) -> bool:
         return self.answer
@@ -100,13 +111,39 @@ def _rows(response: Mapping[str, Any]) -> Tuple[List[Dict[str, Any]], bool]:
     return [], False
 
 
+def _held(response: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The rows of a search page the caller holds (``known_unchanged``)."""
+
+    held = response.get("known_unchanged")
+    if not isinstance(held, list):
+        return []
+    return [entry for entry in held if isinstance(entry, dict)]
+
+
+# A returned row's ``known_status`` that does not rule it out as current
+# evidence; ``same`` is a history row the caller holds, never current.
+_RETURNED = (None, "new", "changed")
+
+
 def _is_evidence(row: Mapping[str, Any], *, search_row: bool) -> bool:
     """A current row established as evidence. A row that does not say so is not."""
 
     if row.get("revision_status") != "current" or row.get("is_current") is False:
         return False
+    if row.get("known_status") not in _RETURNED:
+        return False
     confidence = row.get("low_confidence")
     return confidence is False if search_row else confidence is not True
+
+
+def _is_held_evidence(entry: Mapping[str, Any]) -> bool:
+    """A held row established as evidence. The server takes a row off the page
+    only when it is current, so an entry need not say so, but one that says
+    otherwise, or does not say ``low_confidence: false``, is not evidence."""
+
+    if entry.get("revision_status", "current") != "current":
+        return False
+    return entry.get("is_current") is not False and entry.get("low_confidence") is False
 
 
 def _is_history(row: Mapping[str, Any], *, search_row: bool) -> bool:
@@ -198,11 +235,20 @@ def should_answer(
     if status not in ANSWER_STATUSES or (safety and safety != _PRESERVED):
         return AnswerDecision(False, "malformed_response", "abstain")
     rows, search_rows = _rows(response)
+    held = _held(response) if search_rows else []
+    held_usable = [entry for entry in held if _is_held_evidence(entry)]
+    held_others = [entry for entry in held if entry not in held_usable]
     cited = response.get("cited_context")
     cited = cited if isinstance(cited, str) and cited else None
 
     def declined(reason: str, action: str) -> AnswerDecision:
-        return AnswerDecision(False, reason, action, [], rows, cited)
+        return AnswerDecision(False, reason, action, [], rows, cited, [], held)
+
+    def allowed(reason: str, usable: List[Dict[str, Any]]) -> AnswerDecision:
+        others = [row for row in rows if row not in usable]
+        return AnswerDecision(
+            True, reason, "answer", usable, others, cited, held_usable, held_others
+        )
 
     if status == "conflicting":
         return declined(status, ACTIONS[status])
@@ -227,26 +273,33 @@ def should_answer(
         # relevant record states a value that no longer holds. That is what a
         # question about the past reads, so those flags do not bar it here.
         usable = [row for row in rows if _is_history(row, search_row=search_rows)]
-        if usable:
-            others = [row for row in rows if row not in usable]
-            return AnswerDecision(True, "history", "answer", usable, others, cited)
+        if usable or held_usable:
+            return allowed("history", usable)
     if status == "unverified":
         rules = [row for row in rows if row.get("evidence_role") == APPLICABLE_RULE]
-        if rules:
+        held_rules = [e for e in held if e.get("evidence_role") == APPLICABLE_RULE]
+        if rules or held_rules:
             # A rule that speaks to the asked case, not verified to decide
             # it: policy for your model to apply, never an established answer
             # or a permission (authorization questions were declined above).
             others = [row for row in rows if row not in rules]
+            held_rest = [e for e in held if e not in held_rules]
             return AnswerDecision(
-                False, APPLICABLE_RULE, USE_AS_CONTEXT, [], [*rules, *others], cited
+                False,
+                APPLICABLE_RULE,
+                USE_AS_CONTEXT,
+                [],
+                [*rules, *others],
+                cited,
+                [],
+                [*held_rules, *held_rest],
             )
     if status != "answerable":
         return declined(status, ACTIONS[status])
     usable = [row for row in rows if _is_evidence(row, search_row=search_rows)]
-    if not usable:
+    if not usable and not held_usable:
         return declined("no_usable_memories", "abstain")
-    others = [row for row in rows if row not in usable]
-    return AnswerDecision(True, status, "answer", usable, others, cited)
+    return allowed(status, usable)
 
 
 def usable_memories(
@@ -436,12 +489,48 @@ def _memory_details(row: Mapping[str, Any]) -> List[str]:
     return details
 
 
+# Row fields that describe how one search judged a row, not the memory: never
+# carried from a copy kept from another search.
+_PAGE_FIELDS = ("grounding", "low_confidence", "low_confidence_reason", "evidence_role")
+
+
+def _held_copy(entry: Mapping[str, Any], known: Any) -> Optional[Dict[str, Any]]:
+    """Your copy of a held row, with this page's judgement of it (rank, score,
+    evidence role) instead of the one it was returned with."""
+
+    getter = getattr(known, "get", None)
+    copy = getter(entry.get("memory_id")) if callable(getter) else None
+    if not isinstance(copy, Mapping):
+        return None
+    row = {key: value for key, value in copy.items() if key not in _PAGE_FIELDS}
+    metadata = row.get("metadata")
+    if isinstance(metadata, Mapping):
+        row["metadata"] = {k: v for k, v in metadata.items() if k != "grounding"}
+    row.update(entry)
+    return row
+
+
+def _page_order(
+    memories: List[Dict[str, Any]], held: List[Dict[str, Any]]
+) -> List[Tuple[Dict[str, Any], bool]]:
+    """Returned and held rows in page order (by ``rank`` when every row has
+    one; returned rows first otherwise). Without held rows, the returned rows
+    in the order returned."""
+
+    items = [(row, False) for row in memories] + [(row, True) for row in held]
+    ranks = [row.get("rank") for row, _ in items]
+    if held and all(isinstance(r, int) and not isinstance(r, bool) for r in ranks):
+        return [item for _, item in sorted(zip(ranks, items), key=lambda pair: pair[0])]
+    return items
+
+
 def answer_context(
     response: Optional[Mapping[str, Any]],
     decision: Optional[AnswerDecision] = None,
     *,
     history: bool = False,
     require_ready: bool = False,
+    known: Any = None,
 ) -> str:
     """The text to give your own model with the user's message: the end user's
     standing profile and the memories ``should_answer`` lets you answer from.
@@ -464,6 +553,14 @@ def answer_context(
     the memories that should shape it are listed as context, marked as neither
     established facts nor permission to act. Returns "" when there is nothing to
     add.
+
+    For a search that sent ``known_memories``, the rows you hold that the
+    decision answers from (``decision.held_memories``) are listed in page order
+    with the others: rendered from your copies when ``known`` is given (a
+    ``hebbrix.KnownMemories``, or any mapping of memory id to row), otherwise
+    by id as a memory you already hold, without its text. A held row's support
+    is not shown: the page does not send it, and your copy's is from the
+    search that returned it.
     """
 
     if decision is None:
@@ -474,15 +571,24 @@ def answer_context(
     )
     if profile:
         sections.append("\n".join(profile))
-    if decision.answer and decision.memories:
+    if decision.answer and (decision.memories or decision.held_memories):
         heading = (
             "Memories to answer from (earlier versions are labelled):"
             if decision.reason == "history"
             else "Memories to answer from (current, supported for this message):"
         )
         lines = [heading]
-        for index, row in enumerate(decision.memories, start=1):
-            lines.extend(_memory_lines(index, row))
+        for index, (row, is_held) in enumerate(
+            _page_order(decision.memories, decision.held_memories), start=1
+        ):
+            copy = _held_copy(row, known) if is_held else row
+            if copy is None:
+                lines.append(
+                    f"[{index}] (memory {row.get('memory_id')}: you already hold "
+                    "it; its text is in your copy)"
+                )
+            else:
+                lines.extend(_memory_lines(index, copy))
         sections.append("\n".join(lines))
     elif decision.reason == CONTEXT_ONLY and decision.context:
         lines = [

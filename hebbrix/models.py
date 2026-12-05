@@ -99,6 +99,47 @@ class MemoryRow(TypedDict, total=False):
     # Each value the memory requires where the query or task names a different
     # value of the same kind (server 1.4.46).
     value_conflicts: List[ValueConflict]
+    # Searches that send ``known_memories`` (server 1.4.61): the version this
+    # row shows (its ETag; None for a document passage, which has none) and
+    # whether you held it: ``new`` (not held), ``changed`` (held at another
+    # version: replace your copy) or ``same`` (held at this version, returned
+    # because it is history, never current evidence).
+    etag: Optional[str]
+    known_status: Literal["new", "changed", "same"]
+
+
+class KnownMemory(TypedDict):
+    """A memory you hold and the version you hold (its ETag), for
+    ``known_memories``."""
+
+    memory_id: str
+    etag: str
+
+
+class KnownUnchanged(TypedDict, total=False):
+    """A row of the page you hold at the version shown, taken off ``results``:
+    your copy is its content. Still evidence when the page says so."""
+
+    memory_id: str
+    rank: int
+    score: float
+    evidence_role: Optional[str]
+    low_confidence: bool
+    low_confidence_reason: Optional[str]
+
+
+class KnownOutdated(TypedDict, total=False):
+    """A memory you hold, not on this page, whose version you hold is no longer
+    current."""
+
+    memory_id: str
+    # changed (edited, still current), ended, superseded, or deleted (no
+    # memory of the scope searched has the id now).
+    status: Literal["changed", "ended", "superseded", "deleted"]
+    # The memory that replaced it, as stored.
+    replaced_by: Optional[str]
+    # The current memory its line of versions ends in; None when none.
+    current_memory_id: Optional[str]
 
 
 class ScopeIndexing(TypedDict, total=False):
@@ -168,3 +209,8 @@ class SearchSafetyEnvelope(TypedDict, total=False):
     profile: Dict[str, Any]
     # "compact" (SDK default) or absent for the full projection.
     view: str
+    # Searches that send ``known_memories``: the rows of the page you hold at
+    # the version shown (results + known_unchanged is the page), and the held
+    # memories not on the page that are no longer current.
+    known_unchanged: List[KnownUnchanged]
+    known_outdated: List[KnownOutdated]

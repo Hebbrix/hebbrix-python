@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, List, Optional
 from urllib.parse import quote
 
 from hebbrix.exceptions import IndexingTimeoutError
+from hebbrix.known import KnownMemoriesInput, known_memories_payload
 from hebbrix.models import SearchSafetyEnvelope
 from hebbrix._advice import _snapshot_advisor_inputs, _validated_advisor_selection, _validate_advisor_scope, _validate_advisor_horizon, _validate_advice_view
 
@@ -103,6 +104,10 @@ def _is_candidate_row(row: Any) -> bool:
     return isinstance(row, dict) and row.get("low_confidence") is True
 
 
+def _row_id(row: Dict[str, Any]) -> Any:
+    return row.get("memory_id", row.get("id"))
+
+
 def _canonical_search_envelope(
     response: Dict[str, Any], *, rows_key: str = "results"
 ) -> Dict[str, Any]:
@@ -115,11 +120,24 @@ def _canonical_search_envelope(
     only when every row is a candidate and ``evidence_ids`` is empty; those
     rows are kept as context. Any evidence beside ``no_match`` is a
     contradiction and fails closed.
+
+    A search that sent ``known_memories`` returns the page in two parts: the
+    rows in ``results`` and the rows the caller holds, by id, in
+    ``known_unchanged``. Every rule above applies to the whole page, so a held
+    row is evidence exactly as it would be in ``results``: a page whose every
+    row is held is still an answer, and a held evidence row must still be
+    bound. A response without ``known_unchanged`` (or with it null) is checked
+    exactly as before.
     """
 
     data = dict(response) if isinstance(response, dict) else {}
     raw_rows = data.get(rows_key)
     rows = raw_rows if isinstance(raw_rows, list) else []
+    # The rows of the page the caller already holds (search only).
+    raw_held = data.get("known_unchanged") if rows_key == "results" else None
+    held_sent = raw_held is not None
+    held = raw_held if isinstance(raw_held, list) else []
+    raw_outdated = data.get("known_outdated") if rows_key == "results" else None
     missing = sorted(_SEARCH_SAFETY_FIELDS.difference(data))
     reason: Optional[str] = None
     confidence = data.get("query_confidence")
@@ -156,13 +174,40 @@ def _canonical_search_envelope(
         for row in rows
     ):
         reason = "invalid_evidence_row_identity"
-    elif not rows and data.get("no_match") is False:
+    elif held_sent and (
+        not isinstance(raw_held, list)
+        or any(
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("memory_id"), str)
+            or not entry["memory_id"].strip()
+            for entry in held
+        )
+    ):
+        reason = "invalid_known_unchanged"
+    elif held_sent and (
+        len({entry["memory_id"] for entry in held}) != len(held)
+        or {entry["memory_id"] for entry in held} & {_row_id(row) for row in rows}
+    ):
+        # Each row of the page is either returned or held, once.
+        reason = "duplicate_known_unchanged"
+    elif raw_outdated is not None and (
+        not isinstance(raw_outdated, list)
+        or any(
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("memory_id"), str)
+            or not entry["memory_id"].strip()
+            for entry in raw_outdated
+        )
+    ):
+        reason = "invalid_known_outdated"
+    elif not rows and not held and data.get("no_match") is False:
         reason = "no_evidence_rows"
     else:
-        # Candidate rows need no binding; every other row is evidence.
+        # Candidate rows need no binding; every other row, returned or held,
+        # is evidence.
         evidence_row_ids = {
             str(row.get("memory_id") or row.get("id"))
-            for row in rows
+            for row in [*rows, *held]
             if isinstance(row, dict)
             and (row.get("memory_id") or row.get("id"))
             and not _is_candidate_row(row)
@@ -184,8 +229,13 @@ def _canonical_search_envelope(
     if reason or data.get("no_match") is True:
         context_rows = [] if reason else [row for row in rows if _is_candidate_row(row)]
         data[rows_key] = context_rows
+        held_context = [] if reason else [row for row in held if _is_candidate_row(row)]
+        if held_sent:
+            data["known_unchanged"] = held_context
+        if reason and raw_outdated is not None:
+            data["known_outdated"] = []
         if rows_key == "results":
-            data["total"] = len(context_rows)
+            data["total"] = len(context_rows) + len(held_context)
         data["no_match"] = True
         data["abstain_recommended"] = True
         data["query_confidence"] = 0.0
@@ -1045,6 +1095,7 @@ def _search_payload(
     prefer_entity_match: bool = False,
     include_profile: bool = False,
     include_superseded: bool = False,
+    known_memories: Optional[KnownMemoriesInput] = None,
 ) -> Dict[str, Any]:
     """Build the identical /v1/search body for sync and async clients.
 
@@ -1053,7 +1104,9 @@ def _search_payload(
     proof context are unchanged; ranking diagnostics are omitted unless
     ``debug=True``. Pass ``view="full"`` for the complete per-row metadata.
     New opt-in fields are sent only when enabled, so older servers that
-    reject unknown fields keep accepting default requests.
+    reject unknown fields keep accepting default requests. ``known_memories``
+    is sent whenever it is given, an empty list included (that asks for each
+    row's ``etag``), and never when it is None.
     """
 
     _validate_advice_view(view)
@@ -1082,6 +1135,8 @@ def _search_payload(
         payload["include_profile"] = True
     if include_superseded:
         payload["include_superseded"] = True
+    if known_memories is not None:
+        payload["known_memories"] = known_memories_payload(known_memories)
     return {key: value for key, value in payload.items() if value is not None}
 
 
@@ -1149,6 +1204,7 @@ class SearchResource(BaseResource):
         view: Optional[str] = "compact",
         include_proof_context: Optional[bool] = False,
         prefer_entity_match: bool = False,
+        known_memories: Optional[KnownMemoriesInput] = None,
     ) -> List[Dict[str, Any]]:
         """
         Search memories.
@@ -1164,6 +1220,10 @@ class SearchResource(BaseResource):
                 ProofLoop token is not requested by default; use
                 ``search_with_proof`` to keep it.
             prefer_entity_match: Rank rows naming the query's entities first.
+            known_memories: The memories you already hold (see
+                ``search_with_proof``). This method returns only the rows not
+                held at the version shown; use ``search_with_proof`` to read
+                ``known_unchanged`` and ``known_outdated``.
 
         Returns:
             Search results
@@ -1185,6 +1245,7 @@ class SearchResource(BaseResource):
             view=view,
             include_proof_context=include_proof_context,
             prefer_entity_match=prefer_entity_match,
+            known_memories=known_memories,
         )
         return response["results"]
 
@@ -1208,6 +1269,7 @@ class SearchResource(BaseResource):
         prefer_entity_match: bool = False,
         include_profile: bool = False,
         include_superseded: bool = False,
+        known_memories: Optional[KnownMemoriesInput] = None,
     ) -> SearchSafetyEnvelope:
         """Search and preserve the automatic ProofLoop context.
 
@@ -1220,6 +1282,17 @@ class SearchResource(BaseResource):
         by default; pass ``view="full"`` or ``debug=True`` for diagnostics.
         ``include_superseded=True`` also returns superseded versions, flagged
         ``low_confidence``, for an audit view.
+
+        ``known_memories``: the memories you already hold, each with the ETag
+        you hold (a ``hebbrix.KnownMemories``, a mapping of memory id to ETag,
+        or ``{"memory_id", "etag"}`` entries; at most 500). The page is decided
+        as without it; then rows you hold at the version shown move from
+        ``results`` to ``known_unchanged`` (your copy is the content), returned
+        rows carry ``etag`` and ``known_status``, and held memories that are no
+        longer current are listed in ``known_outdated``. ``should_answer``
+        counts the held rows as evidence (``decision.held_memories``). Pass
+        ``[]`` to receive each row's ``etag``; omitted, the request is
+        unchanged.
         """
 
         response = await self.client.post(
@@ -1243,6 +1316,7 @@ class SearchResource(BaseResource):
                 prefer_entity_match=prefer_entity_match,
                 include_profile=include_profile,
                 include_superseded=include_superseded,
+                known_memories=known_memories,
             ),
         )
         return _canonical_search_envelope(response)

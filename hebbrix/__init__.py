@@ -5,7 +5,7 @@ production OpenAPI and ``GET /v1/users/me/capabilities``. The experimental
 World Model is intentionally absent from this release.
 """
 
-__version__ = "2.12.1"
+__version__ = "2.12.2"
 __author__ = "Hebbrix Team"
 __license__ = "MIT"
 
@@ -27,12 +27,16 @@ from hebbrix.exceptions import (
     ServerError,
     ValidationError,
 )
+from hebbrix.known import KnownMemories
 from hebbrix.models import (
     ActionAdviceReceipt,
     AnswerFinality,
     AnswerStatus,
     EvidenceClaim,
     GroundingReceipt,
+    KnownMemory,
+    KnownOutdated,
+    KnownUnchanged,
     MemoryRow,
     MemoryStatus,
     RevisionStatus,
@@ -61,6 +65,10 @@ __all__ = [
     "AnswerDecision",
     "AnswerFinality",
     "AnswerStatus",
+    "KnownMemories",
+    "KnownMemory",
+    "KnownOutdated",
+    "KnownUnchanged",
     "MemoryRow",
     "MemoryStatus",
     "RevisionStatus",

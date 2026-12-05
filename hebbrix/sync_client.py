@@ -17,6 +17,7 @@ from hebbrix.exceptions import (
     ServerError,
     ValidationError,
 )
+from hebbrix.known import KnownMemoriesInput
 from hebbrix.resources import (
     _canonical_search_envelope,
     _memory_create_payload,
@@ -594,6 +595,7 @@ class SyncSearchResource:
         prefer_entity_match: bool = False,
         include_profile: bool = False,
         include_superseded: bool = False,
+        known_memories: Optional[KnownMemoriesInput] = None,
     ) -> Dict[str, Any]:
         response = self.client.post(
             "/v1/search",
@@ -616,6 +618,7 @@ class SyncSearchResource:
                 prefer_entity_match=prefer_entity_match,
                 include_profile=include_profile,
                 include_superseded=include_superseded,
+                known_memories=known_memories,
             ),
         )
         return _canonical_search_envelope(response)
@@ -1144,7 +1147,7 @@ class SyncMemoryClient:
         self.source = source or os.getenv("HEBBRIX_SOURCE")
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "hebbrix-python/2.12.1",
+            "User-Agent": "hebbrix-python/2.12.2",
         }
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"

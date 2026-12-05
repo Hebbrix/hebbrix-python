@@ -17,6 +17,7 @@ from hebbrix.exceptions import (
     ServerError,
     ValidationError,
 )
+from hebbrix.known import KnownMemoriesInput
 from hebbrix.resources import (
     AuthResource,
     CollectionsResource,
@@ -93,7 +94,7 @@ class MemoryClient:
         """Get request headers."""
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "hebbrix-python/2.12.1",
+            "User-Agent": "hebbrix-python/2.12.2",
         }
 
         if self.api_key:
@@ -255,6 +256,7 @@ class MemoryClient:
         group_by_source: bool = True,
         debug: bool = False,
         view: Optional[str] = None,
+        known_memories: Optional[KnownMemoriesInput] = None,
     ) -> List[Dict[str, Any]]:
         """
         Search memories.
@@ -265,6 +267,8 @@ class MemoryClient:
             limit: Number of results
             search_type: Type of search (hybrid, vector, bm25, graph)
             filters: Additional filters
+            known_memories: The memories you already hold; see
+                ``search_with_proof``
 
         Returns:
             List of search results
@@ -284,6 +288,7 @@ class MemoryClient:
             group_by_source=group_by_source,
             debug=debug,
             view=view,
+            known_memories=known_memories,
         )
 
     async def search_with_proof(
@@ -304,10 +309,14 @@ class MemoryClient:
         view: Optional[str] = None,
         include_superseded: bool = False,
         include_profile: bool = False,
+        known_memories: Optional[KnownMemoriesInput] = None,
     ) -> Dict[str, Any]:
         """Search and return the response's rows, its abstention fields
         (``answer_status``, ``abstain_recommended``: ``hebbrix.should_answer``
-        decides from them) and the automatic ProofLoop context."""
+        decides from them) and the automatic ProofLoop context.
+        ``known_memories``: the memories you already hold (a
+        ``hebbrix.KnownMemories``); rows held at the version shown come back
+        in ``known_unchanged`` instead of ``results``."""
 
         return await self.search_resource.search_with_proof(
             query=query,
@@ -326,6 +335,7 @@ class MemoryClient:
             view=view,
             include_superseded=include_superseded,
             include_profile=include_profile,
+            known_memories=known_memories,
         )
 
     async def reason(
