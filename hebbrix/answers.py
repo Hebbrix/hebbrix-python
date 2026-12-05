@@ -177,6 +177,12 @@ def should_answer(
     ``use_as_context``: give ``decision.context`` to your model to shape what it
     suggests, never as an established fact or a permission to act.
 
+    A response that matched nothing (``no_match``) may carry the closest
+    memories about the same subject, each ``low_confidence: true``
+    (``confidence_reason`` ``closest_match_not_an_answer``). It returns reason
+    ``no_relevant_memory`` and action ``say_unknown``, those rows in
+    ``decision.context``: what is closest, never an answer.
+
     An ``unverified`` search response whose rows include an
     ``evidence_role: applicable_rule`` row returns reason ``applicable_rule``
     and action ``use_as_context``, with those rules first in

@@ -94,10 +94,28 @@ _SEARCH_SAFETY_FIELDS = frozenset(
 )
 
 
+def _is_candidate_row(row: Any) -> bool:
+    """A row the server flags ``low_confidence: true``: a retrieval candidate
+    returned as context (a closest match beside ``no_match``, or a candidate on
+    an answerable page), never evidence. Only the boolean ``true`` says so; a
+    row that does not say it is a candidate is treated as evidence."""
+
+    return isinstance(row, dict) and row.get("low_confidence") is True
+
+
 def _canonical_search_envelope(
     response: Dict[str, Any], *, rows_key: str = "results"
 ) -> Dict[str, Any]:
-    """Validate API-owned evidence metadata and fail closed on contract drift."""
+    """Validate API-owned evidence metadata and fail closed on contract drift.
+
+    Every evidence row (``low_confidence`` not ``true``) must be bound to
+    ``evidence_ids``. A candidate row (``low_confidence: true``) may be absent
+    from them: servers list candidates on answerable pages but not the closest
+    matches they return beside ``no_match``. ``no_match: true`` may carry rows
+    only when every row is a candidate and ``evidence_ids`` is empty; those
+    rows are kept as context. Any evidence beside ``no_match`` is a
+    contradiction and fails closed.
+    """
 
     data = dict(response) if isinstance(response, dict) else {}
     raw_rows = data.get(rows_key)
@@ -141,26 +159,33 @@ def _canonical_search_envelope(
     elif not rows and data.get("no_match") is False:
         reason = "no_evidence_rows"
     else:
-        row_ids = {
+        # Candidate rows need no binding; every other row is evidence.
+        evidence_row_ids = {
             str(row.get("memory_id") or row.get("id"))
             for row in rows
-            if isinstance(row, dict) and (row.get("memory_id") or row.get("id"))
+            if isinstance(row, dict)
+            and (row.get("memory_id") or row.get("id"))
+            and not _is_candidate_row(row)
         }
         evidence_ids = {str(value) for value in data.get("evidence_ids", []) if value}
-        if not row_ids.issubset(evidence_ids):
+        if not evidence_row_ids.issubset(evidence_ids):
             reason = "rows_not_bound_to_evidence_ids"
-        elif data.get("no_match") and (row_ids or evidence_ids):
+        elif data.get("no_match") and (evidence_row_ids or evidence_ids):
             reason = "no_match_contains_evidence"
 
     # Degradation and abstention are confidence signals, not proof that the
     # API returned no evidence.  Erasing valid, evidence-bound rows here made
     # the SDK disagree with the REST response and converted a safe fallback
     # into a false negative.  Fail closed only when the envelope is malformed
-    # or the server explicitly reports no match.
+    # or the server explicitly reports no match.  An explicit no match keeps
+    # its candidate rows (the closest memories about the same subject, every
+    # one ``low_confidence: true``) as context: nothing answers, and these are
+    # what is closest.  A malformed envelope keeps nothing.
     if reason or data.get("no_match") is True:
-        data[rows_key] = []
+        context_rows = [] if reason else [row for row in rows if _is_candidate_row(row)]
+        data[rows_key] = context_rows
         if rows_key == "results":
-            data["total"] = 0
+            data["total"] = len(context_rows)
         data["no_match"] = True
         data["abstain_recommended"] = True
         data["query_confidence"] = 0.0
