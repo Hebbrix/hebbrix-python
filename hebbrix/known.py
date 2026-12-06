@@ -20,6 +20,13 @@ are no longer current are listed in ``known_outdated``. ``answer_status``,
         if decision:
             context = answer_context(response, decision, known=held)
 
+Name only what your model has already read: ``held.request(seen)`` sends the
+held memories whose text is in the model's context, so every other row comes
+back in full (targeted selection). A held row the model has never read can
+still come back as evidence in ``known_unchanged`` (you hold it, say, from a
+search that returned it as context): ``answer_context(..., known=held)``
+renders it from your copy, so the model reads it the first time it is evidence.
+
 Send an empty set (``known_memories=[]`` or a new ``KnownMemories()``) on the
 first search to receive each row's ``etag``. Servers that do not apply the field
 return every row as before, without ``etag``; ``update`` then keeps nothing.
@@ -177,12 +184,25 @@ class KnownMemories:
             dropped[memory_id] = _text(entry.get("current_memory_id"))
         return dropped
 
-    def request(self) -> List[Dict[str, str]]:
+    def request(
+        self, memory_ids: Optional[Iterable[str]] = None
+    ) -> List[Dict[str, str]]:
         """The ``known_memories`` list to send: the ``limit`` most recently
-        returned or confirmed memories, each with the version held."""
+        returned or confirmed memories, each with the version held.
 
-        recent = list(self._held.items())[-self.limit :]
-        return [{"memory_id": memory_id, "etag": held[0]} for memory_id, held in recent]
+        ``memory_ids`` selects which held memories to name (targeted
+        selection): typically the ones whose text your model already has in
+        this conversation, so the search returns every other row in full. Ids
+        you do not hold are skipped; the most recent ``limit`` are kept."""
+
+        held = list(self._held.items())
+        if memory_ids is not None:
+            if isinstance(memory_ids, (str, bytes)):
+                raise ValueError("memory_ids must be a collection of ids, not one string")
+            wanted = set(memory_ids)
+            held = [(memory_id, h) for memory_id, h in held if memory_id in wanted]
+        recent = held[-self.limit :]
+        return [{"memory_id": memory_id, "etag": h[0]} for memory_id, h in recent]
 
 
 KnownMemoriesInput = Union[

@@ -91,7 +91,14 @@ profile alone. `usable_memories(response)` returns just the rows. Pass
 versions should count (it never overrides `unverified`, `no_relevant_memory`,
 `indexing` or `conflicting`). Pass `require_ready=True` for a high-stakes flow:
 the answer is then also held, with action `retry`, until `indexing.status` is
-`ready` and `indexing.answer_risk` is `none`. A Reason suggestion or plan
+`ready` and `indexing.answer_risk` is `none`. A question that asks for several
+things may be answered in part: `decision.complete` is False and
+`decision.missing_parts` names the parts the page does not support
+(`answer_context` tells your model to say it does not know them). Pass
+`require_complete=True` when every part is required: a partial page is then
+declined with reason `partial_answer` and action `raise_limit` (the server found
+a missing part but `limit` cut it: search again with a larger `limit`) or
+`say_unknown`. A Reason suggestion or plan
 (`context_only`) returns action `use_as_context`: its memories shape what your
 model suggests, and are never a fact or a permission. An `unverified` search
 whose rows include `evidence_role: "applicable_rule"` returns reason

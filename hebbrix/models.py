@@ -77,6 +77,10 @@ class MemoryRow(TypedDict, total=False):
     updated_at: str
     # True when the row is not evidence for the question: a retrieval candidate.
     low_confidence: bool
+    # Why a low_confidence row is flagged, as what to do with it (server 1.4.62): unverified, related,
+    # other_entity, not_current, other_occasion, hypothetical, ruled_out, conflicting or pending; None for
+    # evidence. A rule flagged unverified with evidence_role applicable_rule is still the rule to follow.
+    flag_reason: Optional[str]
     is_current: bool
     revision_status: RevisionStatus
     superseded_by: Optional[str]

@@ -1525,8 +1525,13 @@ class ProofLoopResource(BaseResource):
         arguments_digest: str,
         evidence_digest: Optional[str] = None,
         occurred_at: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Record an execution claim, not an instruction to execute."""
+        """Record an execution claim, not an instruction to execute.
+
+        A retry with the same idempotency_key returns the execution the key first
+        recorded (replayed true); the key with a different execution is 409.
+        """
         body = {
             "attempt_id": attempt_id,
             "status": status,
@@ -1537,6 +1542,8 @@ class ProofLoopResource(BaseResource):
             body["evidence_digest"] = evidence_digest
         if occurred_at is not None:
             body["occurred_at"] = occurred_at
+        if idempotency_key is not None:
+            body["idempotency_key"] = idempotency_key
         return await self.client.post(
             f"/v1/learning/decisions/{quote(decision_id, safe='')}/executions",
             json=body,
@@ -1829,15 +1836,23 @@ class ProofLoopResource(BaseResource):
         reward: Optional[float] = None,
         success: Optional[bool] = None,
         idempotency_key: Optional[str] = None,
+        expected_outcome_revision: Optional[int] = None,
     ) -> Dict[str, Any]:
+        """Report a decision's outcome. A report that changes an outcome already
+        reported is recorded as a revision (outcome_revision, outcome_revisions,
+        revised). expected_outcome_revision (0: no outcome yet) makes the report
+        409 unless the decision is still at that revision."""
+        body = {
+            "observations": observations or [],
+            "reward": reward,
+            "success": success,
+            "idempotency_key": idempotency_key,
+        }
+        if expected_outcome_revision is not None:
+            body["expected_outcome_revision"] = expected_outcome_revision
         return await self.client.post(
             f"/v1/learning/decisions/{decision_id}/outcomes",
-            json={
-                "observations": observations or [],
-                "reward": reward,
-                "success": success,
-                "idempotency_key": idempotency_key,
-            },
+            json=body,
         )
 
     async def confirm_capture(self, decision_id: str, *, observation_id: str,

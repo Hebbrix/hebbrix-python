@@ -21,6 +21,13 @@ A search that sent ``known_memories`` returns the rows you already hold in
 ``decision.held_memories`` lists the ones to answer from (your copies are their
 content), and ``answer_context(..., known=held)`` renders them from your copies.
 
+A question that asks for several things ("Rowan's, Rowen's and Rowland's
+aliases") can be answered in part. ``decision.complete`` says whether the page
+supports every part (None when the server did not measure it), and
+``decision.missing_parts`` lists the others; ``answer_context`` tells your
+model which parts to say it does not know. ``should_answer(...,
+require_complete=True)`` declines a partial page instead.
+
 ``search()`` returns only the rows, without the fields this needs; use
 ``search_with_proof()`` or ``reason()``. The decision is derived from the
 response alone: nothing here calls the API, and it fails closed on a response it
@@ -67,6 +74,12 @@ USE_AS_CONTEXT = "use_as_context"
 # ``require_ready``: the scope's index is not complete, or the server says the
 # answer may still change (``indexing.answer_risk``).
 INDEX_NOT_READY = "index_not_ready"
+# ``require_complete``: the page supports only some parts of the question.
+PARTIAL_ANSWER = "partial_answer"
+# ``require_complete``: a missing part's support was found but the search's
+# ``limit`` cut it from the page; search again with a ``limit`` of at least the
+# number of parts.
+RAISE_LIMIT = "raise_limit"
 # Set by the SDK on a response whose rows it kept although it is degraded: not a
 # malformed envelope, so it is not a reason to fail closed on its own.
 _PRESERVED = "degraded_evidence_preserved"
@@ -93,6 +106,15 @@ class AnswerDecision:
     held_memories: List[Dict[str, Any]] = field(default_factory=list)
     # The other rows of ``known_unchanged``: context, never to answer from.
     held_context: List[Dict[str, Any]] = field(default_factory=list)
+    # Whether the page supports every part of the question: True, False (a
+    # partial answer: ``missing_parts`` says which), or None when the response
+    # does not measure it (a fast search, a one-part question, an older server).
+    complete: Optional[bool] = None
+    # The parts the page does not support, in the question's order, each
+    # ``{"asks", "status", "beyond_limit"}``: ``status`` ``missing`` (no memory
+    # on the page gives it) or ``not_set`` (the memories say it was never set);
+    # ``beyond_limit`` when its support was found but ``limit`` cut it.
+    missing_parts: List[Dict[str, Any]] = field(default_factory=list)
 
     def __bool__(self) -> bool:
         return self.answer
@@ -168,6 +190,48 @@ def _ready(response: Mapping[str, Any]) -> bool:
     )
 
 
+def _coverage(response: Mapping[str, Any]) -> Tuple[Optional[bool], List[Dict[str, Any]]]:
+    """Whether the page supports every part of the question, and the parts it
+    does not. Read from ``answer_coverage`` (the server's reading of the
+    question's parts) when it was checked, else from ``coverage_status`` and
+    ``facet_evidence``; (None, []) when the response measures neither."""
+
+    reading = response.get("answer_coverage")
+    if isinstance(reading, Mapping) and reading.get("checked") is True:
+        parts = reading.get("parts")
+        parts = [p for p in parts if isinstance(p, Mapping)] if isinstance(parts, list) else []
+        missing = [
+            {
+                "asks": p.get("asks") if isinstance(p.get("asks"), str) else "",
+                "status": "not_set" if p.get("status") == "not_set" else "missing",
+                "beyond_limit": p.get("beyond_limit") is True,
+            }
+            for p in parts
+            if p.get("status") != "supported"
+        ]
+        complete = reading.get("complete")
+        if missing:
+            return False, missing
+        if parts:
+            return complete is not False, []
+        return (complete if isinstance(complete, bool) else None), []
+    status = response.get("coverage_status")
+    if status not in ("complete", "incomplete"):
+        return None, []
+    facets = response.get("facet_evidence")
+    facets = [f for f in facets if isinstance(f, Mapping)] if isinstance(facets, list) else []
+    missing = [
+        {
+            "asks": f.get("query") if isinstance(f.get("query"), str) else "",
+            "status": "missing",
+            "beyond_limit": f.get("candidate_satisfied") is True,
+        }
+        for f in facets
+        if f.get("required", True) not in (False, 0) and f.get("satisfied") is not True
+    ]
+    return status == "complete" and not missing, missing
+
+
 _ABSTENTION_FLAGS = ("no_match", "abstain_recommended", "decision_abstained")
 # A row's evidence_role for a current rule that speaks to the asked case but is
 # not verified to decide it (see ``should_answer``).
@@ -179,6 +243,7 @@ def should_answer(
     *,
     history: bool = False,
     require_ready: bool = False,
+    require_complete: bool = False,
 ) -> AnswerDecision:
     """Whether you may answer from ``response`` (a ``search_with_proof`` or
     ``reason`` result), the rows to answer from, and what to do when you may not.
@@ -226,6 +291,20 @@ def should_answer(
     ``decision.context``: policy that speaks to the asked case but that the
     API has not verified decides it. Let your model apply it (and say so), or
     ask ``reason``, which applies stored rules to the case and cites them.
+
+    A question that asks for several things may be answered in part: the page
+    is ``answerable`` from the parts it supports. ``decision.complete`` is
+    False then, and ``decision.missing_parts`` names the others (read from the
+    response's ``answer_coverage``, or ``coverage_status`` and
+    ``facet_evidence``); ``answer_context`` tells your model to say it does not
+    know them. By default such a page is answered (the supported parts are
+    answers). ``require_complete=True`` declines it instead, with reason
+    ``partial_answer`` and action ``raise_limit`` when a missing part's support
+    was found but the search's ``limit`` cut it (search again with a ``limit``
+    of at least the number of parts), else ``say_unknown``; the supported rows
+    are then in ``decision.context``. A response that does not measure its
+    parts (``complete`` None: a fast search, a one-part question, an older
+    server) is not declined for it.
     """
 
     if not isinstance(response, Mapping) or "answer_status" not in response:
@@ -240,14 +319,29 @@ def should_answer(
     held_others = [entry for entry in held if entry not in held_usable]
     cited = response.get("cited_context")
     cited = cited if isinstance(cited, str) and cited else None
+    complete, missing = _coverage(response)
 
     def declined(reason: str, action: str) -> AnswerDecision:
-        return AnswerDecision(False, reason, action, [], rows, cited, [], held)
+        return AnswerDecision(
+            False, reason, action, [], rows, cited, [], held, complete, missing
+        )
 
     def allowed(reason: str, usable: List[Dict[str, Any]]) -> AnswerDecision:
+        if require_complete and complete is False:
+            cut = any(part["beyond_limit"] for part in missing)
+            return declined(PARTIAL_ANSWER, RAISE_LIMIT if cut else "say_unknown")
         others = [row for row in rows if row not in usable]
         return AnswerDecision(
-            True, reason, "answer", usable, others, cited, held_usable, held_others
+            True,
+            reason,
+            "answer",
+            usable,
+            others,
+            cited,
+            held_usable,
+            held_others,
+            complete,
+            missing,
         )
 
     if status == "conflicting":
@@ -293,6 +387,8 @@ def should_answer(
                 cited,
                 [],
                 [*held_rules, *held_rest],
+                complete,
+                missing,
             )
     if status != "answerable":
         return declined(status, ACTIONS[status])
@@ -307,12 +403,16 @@ def usable_memories(
     *,
     history: bool = False,
     require_ready: bool = False,
+    require_complete: bool = False,
 ) -> List[Dict[str, Any]]:
     """The rows of ``response`` safe to pass to a model as evidence; empty when
     ``should_answer`` says not to answer."""
 
     return should_answer(
-        response, history=history, require_ready=require_ready
+        response,
+        history=history,
+        require_ready=require_ready,
+        require_complete=require_complete,
     ).memories
 
 
@@ -524,12 +624,32 @@ def _page_order(
     return items
 
 
+def _missing_lines(parts: List[Dict[str, Any]]) -> List[str]:
+    """The parts of the question the memories do not answer, for the model to
+    say it does not know rather than answer from a memory about something else."""
+
+    if not parts:
+        return []
+    lines = [
+        "Parts of the question these memories do not answer (say you do not "
+        "know them; do not fill them in from the memories above):"
+    ]
+    for part in parts:
+        asks = part.get("asks") or "(a part of the question)"
+        if part.get("status") == "not_set":
+            lines.append(f"- {asks}: the memories say it was never set")
+        else:
+            lines.append(f"- {asks}")
+    return lines
+
+
 def answer_context(
     response: Optional[Mapping[str, Any]],
     decision: Optional[AnswerDecision] = None,
     *,
     history: bool = False,
     require_ready: bool = False,
+    require_complete: bool = False,
     known: Any = None,
 ) -> str:
     """The text to give your own model with the user's message: the end user's
@@ -561,10 +681,20 @@ def answer_context(
     by id as a memory you already hold, without its text. A held row's support
     is not shown: the page does not send it, and your copy's is from the
     search that returned it.
+
+    A partial answer (``decision.complete`` False) ends the memories section
+    with the parts of the question they do not answer, for your model to say
+    it does not know (or that the memories say it was never set) rather than
+    fill in from what is listed.
     """
 
     if decision is None:
-        decision = should_answer(response, history=history, require_ready=require_ready)
+        decision = should_answer(
+            response,
+            history=history,
+            require_ready=require_ready,
+            require_complete=require_complete,
+        )
     sections = []
     profile = _profile_lines(
         response.get("profile") if isinstance(response, Mapping) else None
@@ -589,6 +719,7 @@ def answer_context(
                 )
             else:
                 lines.extend(_memory_lines(index, copy))
+        lines.extend(_missing_lines(decision.missing_parts))
         sections.append("\n".join(lines))
     elif decision.reason == CONTEXT_ONLY and decision.context:
         lines = [
