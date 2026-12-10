@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.12.4 — 2026-12-09 (one agent's outcomes, rules a decision must respect, what really ran)
+
+For accounts on the memory engine (server 1.4.64); other accounts answer 422 to these arguments, 404 to the environment-change calls. Each is optional and sent only when given; without them requests are unchanged.
+
+- `agent_id` on every Outcome Memory method that takes `user_id` (`decide`, `decide_with_advice`, `setup_policy`, `configure_policy`, `register_context_schema`, `define_metric`, `evaluate_policy`, `confirm_capture`, `register_verifier`, `create_episode`, `assess_experience`, and the reads `policy_advice`, `policy_insights`, `learning_report`, `policy_configuration`, `context_schema`, `list_metrics`): the agent whose decisions and outcomes these are, as a scope of its own. With it only that agent's are read and learned from; without it only those logged without one. `decide_batch` items take it too. `action_advice` does not: it weighs memories.
+- `evidence_agent_id` on `experience_context` and `experiences.register`: the agent whose decisions are the evidence; `agent_id` there stays the agent whose memories are used. `ExperienceRequest` binds it with the rest of the scope: evidence of another agent than `expected_scope` names is refused.
+- `respect_rules_and_corrections=True` on `decide`: an action that a rule or correction stored in exactly that scope forbids here is never chosen; `rules_check` in the response names what was left out and what could not be settled, and `chosen_action_key` is None when nothing is left or the check could not run.
+- `executed_action_key` and `override_reason` on `record_outcome` and `record_execution`: the action that ran in place of the one the decision chose, to which the outcome is credited. `record_execution` then no longer needs `actual_action_key`.
+- `report_environment_change(policy_key, reason=...)` and `environment_changes(policy_key)`: say that what works has changed (a migration, a new release), so decisions explore again at once, and list those reports with whether outcomes since bear them out.
+- Fixed: `evaluate_policy()` without a `limit` asked for 5,000 decisions, which the API refuses (422; at most 2,000). It now asks for 500, the API's default.
+- `include_conversations=True` on `search()` and `search_with_proof()`: also return related passages of earlier conversations, after the memories and flagged `low_confidence`.
+
 ## 2.12.3 — 2026-12-05 (partial answers, targeted known_memories)
 
 - `should_answer`: a page that supports only some parts of a question ("Rowan's, Rowen's and Rowland's aliases" with `limit: 1`; a cap and a quote with the quote missing) is now told apart from a complete one. `AnswerDecision` gains `complete` (True, False, or None when the response does not measure its parts: a fast search, a one-part question, an older server) and `missing_parts` (each `{"asks", "status", "beyond_limit"}`: `status` `missing` or `not_set`; `beyond_limit` when the server found the part's support but `limit` cut it). Read from `answer_coverage` (server 1.4.61 sent it beside `coverage_status: "not_applicable"`), else from `coverage_status` / `facet_evidence`. 2.12.2 answered such a page with nothing saying it was partial.

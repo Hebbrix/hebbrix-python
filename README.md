@@ -149,6 +149,42 @@ Keep action identities and required context stable. Use a new policy/version
 when changing what an action or outcome means. See the
 [recommended defaults](https://hebbrix.com/docs/learning).
 
+### One agent's outcomes, your rules, and what really ran
+
+These arguments are for accounts on the memory engine; other accounts answer 422
+(404 for the environment-change calls). Nothing is sent unless you pass it.
+
+```python
+scope = {"user_id": "customer-42", "agent_id": "support-bot"}
+decision = await client.proofloop.decide(
+    policy_key="support.reply.v1", mode="auto", context={"issue": "delivery"},
+    candidates=[{"action_key": "explain"}, {"action_key": "review"}],
+    respect_rules_and_corrections=True, **scope,
+)
+if decision["chosen_action_key"] is None:
+    ...  # a stored rule forbids every candidate, or the check could not run
+
+# A person did something else: credit what really ran.
+await client.proofloop.record_outcome(
+    decision["decision_id"], success=True, executed_action_key="review",
+    override_reason="The customer asked for a person",
+)
+
+# What works has changed: let the policy explore again.
+await client.proofloop.report_environment_change(
+    "support.reply.v1", reason="New carrier", **scope
+)
+```
+
+- `agent_id` is a scope of its own: an agent's decisions, metrics, configuration
+  and reports are read and learned from only under the same `agent_id`, so pass
+  it to `setup_policy` as well.
+- `respect_rules_and_corrections` reads the rules and corrections stored in
+  exactly that scope; `rules_check` in the response names what it left out and
+  what it could not settle. It grants nothing: check your own permissions.
+- `environment_changes(...)` lists the reports and whether outcomes since bear
+  them out.
+
 ## Advice and integration boundaries
 
 `proofloop.action_advice(...)` reads the exact configured action and context.

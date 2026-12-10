@@ -46,6 +46,9 @@ class ExperienceWorkflow:
         self.client = client
 
     def register(self, **payload):
+        """Register a program. ``agent_id`` is the agent whose memories are used;
+        ``evidence_agent_id`` the agent whose decisions are the evidence (accounts
+        on the older engine answer 422 when it is given)."""
         return self.client.post(ROOT + "/programs", json=payload)
 
     def define_permission(self, program_id, **policy):
@@ -150,6 +153,9 @@ class AsyncExperienceWorkflow:
         self.client = client
 
     async def register(self, **payload):
+        """Register a program. ``agent_id`` is the agent whose memories are used;
+        ``evidence_agent_id`` the agent whose decisions are the evidence (accounts
+        on the older engine answer 422 when it is given)."""
         return await self.client.post(ROOT + "/programs", json=payload)
 
     async def define_permission(self, program_id, **policy):

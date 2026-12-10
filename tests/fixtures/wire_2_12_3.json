@@ -1,0 +1,618 @@
+{
+ "async": {
+  "decide:least": [
+   [
+    "POST",
+    "/v1/learning/decisions",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"candidates\": [{\"action_key\": \"restart\"}, {\"action_key\": \"wait\"}], \"collection_id\": null, \"user_id\": null, \"idempotency_key\": null}}"
+   ]
+  ],
+  "decide:most": [
+   [
+    "POST",
+    "/v1/learning/decisions",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"candidates\": [{\"action_key\": \"restart\"}, {\"action_key\": \"wait\"}], \"collection_id\": \"collection\", \"user_id\": \"customer\", \"idempotency_key\": \"d-1\", \"context\": {\"service\": \"ledger\"}, \"mode\": \"auto\", \"metadata\": {\"n\": 1}, \"proof_context_token\": \"proof\"}}"
+   ]
+  ],
+  "decide_batch": [
+   [
+    "POST",
+    "/v1/learning/decisions/batch",
+    "{\"json\": {\"items\": [{\"policy_key\": \"ops:v1\", \"candidates\": [{\"action_key\": \"restart\"}, {\"action_key\": \"wait\"}], \"idempotency_key\": \"d-1\", \"proof_context_token\": \"proof\"}], \"view\": \"compact\"}}"
+   ]
+  ],
+  "record_outcomes_batch": [
+   [
+    "POST",
+    "/v1/learning/outcomes/batch",
+    "{\"json\": {\"items\": [{\"decision_id\": \"d\", \"idempotency_key\": \"o\", \"outcome\": {\"reward\": 1}}], \"view\": \"full\"}}"
+   ]
+  ],
+  "register_verifier": [
+   [
+    "POST",
+    "/v1/learning/verifiers",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"api_key_id\": \"key\", \"source_system\": \"ci\", \"metric_keys\": [\"ok\"], \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "create_episode:least": [
+   [
+    "POST",
+    "/v1/learning/episodes",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"verifier_id\": \"v\", \"idempotency_key\": \"e\", \"collection_id\": null, \"user_id\": null}}"
+   ]
+  ],
+  "create_episode:most": [
+   [
+    "POST",
+    "/v1/learning/episodes",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"verifier_id\": \"v\", \"idempotency_key\": \"e\", \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "record_execution:least": [
+   [
+    "POST",
+    "/v1/learning/decisions/d%2F1/executions",
+    "{\"json\": {\"attempt_id\": \"a-1\", \"status\": \"completed\", \"actual_action_key\": \"wait\", \"arguments_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+   ]
+  ],
+  "record_execution:most": [
+   [
+    "POST",
+    "/v1/learning/decisions/d%2F1/executions",
+    "{\"json\": {\"attempt_id\": \"a-1\", \"status\": \"failed\", \"actual_action_key\": \"wait\", \"arguments_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"evidence_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"occurred_at\": \"2026-12-09T00:00:00Z\", \"idempotency_key\": \"x\"}}"
+   ]
+  ],
+  "assess_experience": [
+   [
+    "POST",
+    "/v1/learning/experiences/assess",
+    "{\"json\": {\"candidate\": {\"lesson\": \"x\"}, \"context\": {\"service\": \"ledger\"}, \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "experience_context:least": [
+   [
+    "POST",
+    "/v1/learning/experiences/context",
+    "{\"json\": {\"memory_collection_id\": \"lessons\", \"evidence_collection_id\": null, \"user_id\": null, \"agent_id\": null, \"run_id\": null, \"policy_key\": \"ops:v1\", \"references\": [], \"context\": {\"service\": \"ledger\"}, \"max_context_bytes\": 16000}}"
+   ]
+  ],
+  "experience_context:most": [
+   [
+    "POST",
+    "/v1/learning/experiences/context",
+    "{\"json\": {\"memory_collection_id\": \"lessons\", \"evidence_collection_id\": \"facts\", \"user_id\": \"customer\", \"agent_id\": \"memory-agent\", \"run_id\": \"run\", \"policy_key\": \"ops:v1\", \"references\": [], \"context\": {\"service\": \"ledger\"}, \"max_context_bytes\": 16000}}"
+   ]
+  ],
+  "register_context_schema": [
+   [
+    "PUT",
+    "/v1/learning/policies/ops%3Av1/context-schema",
+    "{\"json\": {\"context_schema\": {\"version\": \"v1\", \"fields\": {\"service\": {\"values\": [\"ledger\", \"billing\"]}}}, \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "context_schema:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/context-schema",
+    "{\"params\": {}}"
+   ]
+  ],
+  "context_schema:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/context-schema",
+    "{\"params\": {\"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "define_metric": [
+   [
+    "POST",
+    "/v1/learning/metrics",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"metric_key\": \"ok\", \"name\": \"OK\", \"min_value\": 0, \"max_value\": 1, \"collection_id\": \"collection\", \"user_id\": \"customer\", \"weight\": 2}}"
+   ]
+  ],
+  "setup_policy:least": [
+   [
+    "POST",
+    "/v1/learning/policies/ops%3Av1/setup",
+    "{\"json\": {\"collection_id\": null, \"user_id\": null, \"context_schema\": {\"version\": \"v1\", \"fields\": {\"service\": {\"values\": [\"ledger\", \"billing\"]}}}, \"configuration\": {\"actions\": {\"restart\": {\"target\": \"ledger\", \"description\": \"restart it\"}}}}}"
+   ]
+  ],
+  "setup_policy:most": [
+   [
+    "POST",
+    "/v1/learning/policies/ops%3Av1/setup",
+    "{\"json\": {\"collection_id\": \"collection\", \"user_id\": \"customer\", \"context_schema\": {\"version\": \"v1\", \"fields\": {\"service\": {\"values\": [\"ledger\", \"billing\"]}}}, \"configuration\": {\"strategy\": \"posterior_sampling\", \"actions\": {\"restart\": {\"target\": \"ledger\", \"description\": \"restart it\"}}}, \"value_objective\": {\"success_value\": 1, \"max_cost\": 1, \"cost_unit\": \"usd\"}}}"
+   ]
+  ],
+  "learning_report:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/report",
+    "{\"params\": {\"days\": 7}}"
+   ]
+  ],
+  "learning_report:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/report",
+    "{\"params\": {\"days\": 30, \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "decide_with_advice:advisor": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/advice",
+    "{\"params\": {\"context\": \"{\\\"service\\\": \\\"ledger\\\"}\", \"collection_id\": \"collection\", \"user_id\": \"customer\", \"remaining_decisions\": 3, \"view\": \"compact\"}}"
+   ],
+   [
+    "POST",
+    "/v1/learning/decisions",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"candidates\": [{\"action_key\": \"restart\"}, {\"action_key\": \"wait\"}], \"collection_id\": \"collection\", \"user_id\": \"customer\", \"idempotency_key\": \"d-1\", \"context\": {\"service\": \"ledger\"}, \"mode\": \"observe\", \"chosen_action_key\": \"wait\", \"action_probability\": 0.75, \"behavior_probabilities\": {\"restart\": 0.25, \"wait\": 0.75}}}"
+   ]
+  ],
+  "configure_policy": [
+   [
+    "PUT",
+    "/v1/learning/policies/ops%3Av1/configuration",
+    "{\"json\": {\"configuration\": {\"actions\": {\"restart\": {\"target\": \"ledger\", \"description\": \"restart it\"}}}, \"expected_revision\": 2, \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "policy_configuration:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/configuration",
+    "{\"params\": {}}"
+   ]
+  ],
+  "policy_configuration:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/configuration",
+    "{\"params\": {\"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "policy_advice:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/advice",
+    "{\"params\": {\"context\": \"{}\"}}"
+   ]
+  ],
+  "policy_advice:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/advice",
+    "{\"params\": {\"context\": \"{\\\"service\\\": \\\"ledger\\\"}\", \"collection_id\": \"collection\", \"user_id\": \"customer\", \"remaining_decisions\": 3, \"view\": \"compact\"}}"
+   ]
+  ],
+  "action_advice": [
+   [
+    "GET",
+    "/v1/confidence",
+    "{\"params\": {\"query\": \"restart the ledger\", \"policy_key\": \"ops:v1\", \"action_key\": \"restart\", \"context\": \"{\\\"service\\\": \\\"ledger\\\"}\", \"collection_id\": \"collection\", \"end_user_id\": \"customer\"}}"
+   ]
+  ],
+  "list_metrics:least": [
+   [
+    "GET",
+    "/v1/learning/metrics",
+    "{\"params\": {}}"
+   ]
+  ],
+  "list_metrics:most": [
+   [
+    "GET",
+    "/v1/learning/metrics",
+    "{\"params\": {\"policy_key\": \"ops:v1\", \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "policy_insights:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops:v1/insights",
+    "{\"params\": {}}"
+   ]
+  ],
+  "policy_insights:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops:v1/insights",
+    "{\"params\": {\"collection_id\": \"collection\", \"user_id\": \"customer\", \"action_key\": [\"restart\", \"wait\"], \"context\": \"{\\\"service\\\": \\\"ledger\\\"}\"}}"
+   ]
+  ],
+  "evaluate_policy:least": [
+   [
+    "POST",
+    "/v1/learning/policies/ops:v1/evaluate",
+    "{\"json\": {\"collection_id\": null, \"user_id\": null, \"limit\": 5000}}"
+   ]
+  ],
+  "evaluate_policy:most": [
+   [
+    "POST",
+    "/v1/learning/policies/ops:v1/evaluate",
+    "{\"json\": {\"collection_id\": \"collection\", \"user_id\": \"customer\", \"limit\": 50}}"
+   ]
+  ],
+  "record_outcome:least": [
+   [
+    "POST",
+    "/v1/learning/decisions/d/outcomes",
+    "{\"json\": {\"observations\": [], \"reward\": 1.0, \"success\": null, \"idempotency_key\": null}}"
+   ]
+  ],
+  "record_outcome:most": [
+   [
+    "POST",
+    "/v1/learning/decisions/d/outcomes",
+    "{\"json\": {\"observations\": [{\"metric_key\": \"ok\", \"value\": 1}], \"reward\": null, \"success\": true, \"idempotency_key\": \"o\", \"expected_outcome_revision\": 0}}"
+   ]
+  ],
+  "confirm_capture:least": [
+   [
+    "POST",
+    "/v1/learning/decisions/d/confirm-capture",
+    "{\"json\": {\"observation_id\": \"o\", \"idempotency_key\": \"k\", \"success\": true, \"confirmed\": true}}"
+   ]
+  ],
+  "confirm_capture:most": [
+   [
+    "POST",
+    "/v1/learning/decisions/d/confirm-capture",
+    "{\"json\": {\"observation_id\": \"o\", \"idempotency_key\": \"k\", \"success\": false, \"confirmed\": true, \"collection_id\": \"collection\", \"user_id\": \"customer\", \"source_system\": \"desk\", \"source_event_id\": \"e\", \"evidence_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+   ]
+  ],
+  "register": [
+   [
+    "POST",
+    "/v1/learning/experiences/programs",
+    "{\"json\": {\"memory_collection_id\": \"lessons\", \"user_id\": \"customer\", \"agent_id\": \"memory-agent\", \"policy_key\": \"ops:v1\", \"worker_key_id\": \"key\", \"config\": {\"model\": \"m\"}}}"
+   ]
+  ],
+  "search:resource": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"limit\": 10, \"search_type\": \"hybrid\", \"filters\": {}, \"include_low_confidence\": false, \"group_by_source\": true, \"debug\": false, \"view\": \"compact\", \"include_proof_context\": false}}"
+   ]
+  ],
+  "search:client": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"limit\": 10, \"search_type\": \"hybrid\", \"filters\": {}, \"include_low_confidence\": false, \"group_by_source\": true, \"debug\": false, \"include_proof_context\": false}}"
+   ]
+  ],
+  "search_with_proof:resource-least": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"limit\": 10, \"search_type\": \"hybrid\", \"filters\": {}, \"include_low_confidence\": false, \"group_by_source\": true, \"debug\": false, \"view\": \"compact\"}}"
+   ]
+  ],
+  "search_with_proof:resource-most": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"collection_id\": \"collection\", \"user_id\": \"customer\", \"agent_id\": \"agent\", \"run_id\": \"run\", \"limit\": 3, \"search_type\": \"hybrid\", \"filters\": {\"a\": 1}, \"include_low_confidence\": true, \"group_by_source\": true, \"debug\": false, \"view\": \"compact\", \"fast\": true, \"threshold\": 0.2, \"include_profile\": true, \"include_superseded\": true, \"known_memories\": []}}"
+   ]
+  ],
+  "search_with_proof:client": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"collection_id\": \"collection\", \"user_id\": \"customer\", \"limit\": 10, \"search_type\": \"hybrid\", \"filters\": {}, \"include_low_confidence\": false, \"group_by_source\": true, \"debug\": false, \"include_superseded\": true}}"
+   ]
+  ]
+ },
+ "sync": {
+  "decide:least": [
+   [
+    "POST",
+    "/v1/learning/decisions",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"candidates\": [{\"action_key\": \"restart\"}, {\"action_key\": \"wait\"}], \"collection_id\": null, \"user_id\": null, \"idempotency_key\": null}}"
+   ]
+  ],
+  "decide:most": [
+   [
+    "POST",
+    "/v1/learning/decisions",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"candidates\": [{\"action_key\": \"restart\"}, {\"action_key\": \"wait\"}], \"collection_id\": \"collection\", \"user_id\": \"customer\", \"idempotency_key\": \"d-1\", \"context\": {\"service\": \"ledger\"}, \"mode\": \"auto\", \"metadata\": {\"n\": 1}, \"proof_context_token\": \"proof\"}}"
+   ]
+  ],
+  "decide_batch": [
+   [
+    "POST",
+    "/v1/learning/decisions/batch",
+    "{\"json\": {\"items\": [{\"policy_key\": \"ops:v1\", \"candidates\": [{\"action_key\": \"restart\"}, {\"action_key\": \"wait\"}], \"idempotency_key\": \"d-1\", \"proof_context_token\": \"proof\"}], \"view\": \"compact\"}}"
+   ]
+  ],
+  "record_outcomes_batch": [
+   [
+    "POST",
+    "/v1/learning/outcomes/batch",
+    "{\"json\": {\"items\": [{\"decision_id\": \"d\", \"idempotency_key\": \"o\", \"outcome\": {\"reward\": 1}}], \"view\": \"full\"}}"
+   ]
+  ],
+  "register_verifier": [
+   [
+    "POST",
+    "/v1/learning/verifiers",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"api_key_id\": \"key\", \"source_system\": \"ci\", \"metric_keys\": [\"ok\"], \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "create_episode:least": [
+   [
+    "POST",
+    "/v1/learning/episodes",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"verifier_id\": \"v\", \"idempotency_key\": \"e\", \"collection_id\": null, \"user_id\": null}}"
+   ]
+  ],
+  "create_episode:most": [
+   [
+    "POST",
+    "/v1/learning/episodes",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"verifier_id\": \"v\", \"idempotency_key\": \"e\", \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "record_execution:least": [
+   [
+    "POST",
+    "/v1/learning/decisions/d%2F1/executions",
+    "{\"json\": {\"attempt_id\": \"a-1\", \"status\": \"completed\", \"actual_action_key\": \"wait\", \"arguments_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+   ]
+  ],
+  "record_execution:most": [
+   [
+    "POST",
+    "/v1/learning/decisions/d%2F1/executions",
+    "{\"json\": {\"attempt_id\": \"a-1\", \"status\": \"failed\", \"actual_action_key\": \"wait\", \"arguments_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"evidence_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"occurred_at\": \"2026-12-09T00:00:00Z\", \"idempotency_key\": \"x\"}}"
+   ]
+  ],
+  "assess_experience": [
+   [
+    "POST",
+    "/v1/learning/experiences/assess",
+    "{\"json\": {\"candidate\": {\"lesson\": \"x\"}, \"context\": {\"service\": \"ledger\"}, \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "experience_context:least": [
+   [
+    "POST",
+    "/v1/learning/experiences/context",
+    "{\"json\": {\"memory_collection_id\": \"lessons\", \"evidence_collection_id\": null, \"user_id\": null, \"agent_id\": null, \"run_id\": null, \"policy_key\": \"ops:v1\", \"references\": [], \"context\": {\"service\": \"ledger\"}, \"max_context_bytes\": 16000}}"
+   ]
+  ],
+  "experience_context:most": [
+   [
+    "POST",
+    "/v1/learning/experiences/context",
+    "{\"json\": {\"memory_collection_id\": \"lessons\", \"evidence_collection_id\": \"facts\", \"user_id\": \"customer\", \"agent_id\": \"memory-agent\", \"run_id\": \"run\", \"policy_key\": \"ops:v1\", \"references\": [], \"context\": {\"service\": \"ledger\"}, \"max_context_bytes\": 16000}}"
+   ]
+  ],
+  "register_context_schema": [
+   [
+    "PUT",
+    "/v1/learning/policies/ops%3Av1/context-schema",
+    "{\"json\": {\"context_schema\": {\"version\": \"v1\", \"fields\": {\"service\": {\"values\": [\"ledger\", \"billing\"]}}}, \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "context_schema:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/context-schema",
+    "{\"params\": {}}"
+   ]
+  ],
+  "context_schema:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/context-schema",
+    "{\"params\": {\"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "define_metric": [
+   [
+    "POST",
+    "/v1/learning/metrics",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"metric_key\": \"ok\", \"name\": \"OK\", \"min_value\": 0, \"max_value\": 1, \"collection_id\": \"collection\", \"user_id\": \"customer\", \"weight\": 2}}"
+   ]
+  ],
+  "setup_policy:least": [
+   [
+    "POST",
+    "/v1/learning/policies/ops%3Av1/setup",
+    "{\"json\": {\"collection_id\": null, \"user_id\": null, \"context_schema\": {\"version\": \"v1\", \"fields\": {\"service\": {\"values\": [\"ledger\", \"billing\"]}}}, \"configuration\": {\"actions\": {\"restart\": {\"target\": \"ledger\", \"description\": \"restart it\"}}}}}"
+   ]
+  ],
+  "setup_policy:most": [
+   [
+    "POST",
+    "/v1/learning/policies/ops%3Av1/setup",
+    "{\"json\": {\"collection_id\": \"collection\", \"user_id\": \"customer\", \"context_schema\": {\"version\": \"v1\", \"fields\": {\"service\": {\"values\": [\"ledger\", \"billing\"]}}}, \"configuration\": {\"strategy\": \"posterior_sampling\", \"actions\": {\"restart\": {\"target\": \"ledger\", \"description\": \"restart it\"}}}, \"value_objective\": {\"success_value\": 1, \"max_cost\": 1, \"cost_unit\": \"usd\"}}}"
+   ]
+  ],
+  "learning_report:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/report",
+    "{\"params\": {\"days\": 7}}"
+   ]
+  ],
+  "learning_report:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/report",
+    "{\"params\": {\"days\": 30, \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "decide_with_advice:advisor": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/advice",
+    "{\"params\": {\"context\": \"{\\\"service\\\": \\\"ledger\\\"}\", \"collection_id\": \"collection\", \"user_id\": \"customer\", \"remaining_decisions\": 3, \"view\": \"compact\"}}"
+   ],
+   [
+    "POST",
+    "/v1/learning/decisions",
+    "{\"json\": {\"policy_key\": \"ops:v1\", \"candidates\": [{\"action_key\": \"restart\"}, {\"action_key\": \"wait\"}], \"collection_id\": \"collection\", \"user_id\": \"customer\", \"idempotency_key\": \"d-1\", \"context\": {\"service\": \"ledger\"}, \"mode\": \"observe\", \"chosen_action_key\": \"wait\", \"action_probability\": 0.75, \"behavior_probabilities\": {\"restart\": 0.25, \"wait\": 0.75}}}"
+   ]
+  ],
+  "configure_policy": [
+   [
+    "PUT",
+    "/v1/learning/policies/ops%3Av1/configuration",
+    "{\"json\": {\"configuration\": {\"actions\": {\"restart\": {\"target\": \"ledger\", \"description\": \"restart it\"}}}, \"expected_revision\": 2, \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "policy_configuration:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/configuration",
+    "{\"params\": {}}"
+   ]
+  ],
+  "policy_configuration:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/configuration",
+    "{\"params\": {\"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "policy_advice:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/advice",
+    "{\"params\": {\"context\": \"{}\"}}"
+   ]
+  ],
+  "policy_advice:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops%3Av1/advice",
+    "{\"params\": {\"context\": \"{\\\"service\\\": \\\"ledger\\\"}\", \"collection_id\": \"collection\", \"user_id\": \"customer\", \"remaining_decisions\": 3, \"view\": \"compact\"}}"
+   ]
+  ],
+  "action_advice": [
+   [
+    "GET",
+    "/v1/confidence",
+    "{\"params\": {\"query\": \"restart the ledger\", \"policy_key\": \"ops:v1\", \"action_key\": \"restart\", \"context\": \"{\\\"service\\\": \\\"ledger\\\"}\", \"collection_id\": \"collection\", \"end_user_id\": \"customer\"}}"
+   ]
+  ],
+  "list_metrics:least": [
+   [
+    "GET",
+    "/v1/learning/metrics",
+    "{\"params\": {}}"
+   ]
+  ],
+  "list_metrics:most": [
+   [
+    "GET",
+    "/v1/learning/metrics",
+    "{\"params\": {\"policy_key\": \"ops:v1\", \"collection_id\": \"collection\", \"user_id\": \"customer\"}}"
+   ]
+  ],
+  "policy_insights:least": [
+   [
+    "GET",
+    "/v1/learning/policies/ops:v1/insights",
+    "{\"params\": {}}"
+   ]
+  ],
+  "policy_insights:most": [
+   [
+    "GET",
+    "/v1/learning/policies/ops:v1/insights",
+    "{\"params\": {\"collection_id\": \"collection\", \"user_id\": \"customer\", \"action_key\": [\"restart\", \"wait\"], \"context\": \"{\\\"service\\\": \\\"ledger\\\"}\"}}"
+   ]
+  ],
+  "evaluate_policy:least": [
+   [
+    "POST",
+    "/v1/learning/policies/ops:v1/evaluate",
+    "{\"json\": {\"collection_id\": null, \"user_id\": null, \"limit\": 5000}}"
+   ]
+  ],
+  "evaluate_policy:most": [
+   [
+    "POST",
+    "/v1/learning/policies/ops:v1/evaluate",
+    "{\"json\": {\"collection_id\": \"collection\", \"user_id\": \"customer\", \"limit\": 50}}"
+   ]
+  ],
+  "record_outcome:least": [
+   [
+    "POST",
+    "/v1/learning/decisions/d/outcomes",
+    "{\"json\": {\"observations\": [], \"reward\": 1.0, \"success\": null, \"idempotency_key\": null}}"
+   ]
+  ],
+  "record_outcome:most": [
+   [
+    "POST",
+    "/v1/learning/decisions/d/outcomes",
+    "{\"json\": {\"observations\": [{\"metric_key\": \"ok\", \"value\": 1}], \"reward\": null, \"success\": true, \"idempotency_key\": \"o\", \"expected_outcome_revision\": 0}}"
+   ]
+  ],
+  "confirm_capture:least": [
+   [
+    "POST",
+    "/v1/learning/decisions/d/confirm-capture",
+    "{\"json\": {\"observation_id\": \"o\", \"idempotency_key\": \"k\", \"success\": true, \"confirmed\": true}}"
+   ]
+  ],
+  "confirm_capture:most": [
+   [
+    "POST",
+    "/v1/learning/decisions/d/confirm-capture",
+    "{\"json\": {\"observation_id\": \"o\", \"idempotency_key\": \"k\", \"success\": false, \"confirmed\": true, \"collection_id\": \"collection\", \"user_id\": \"customer\", \"source_system\": \"desk\", \"source_event_id\": \"e\", \"evidence_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+   ]
+  ],
+  "register": [
+   [
+    "POST",
+    "/v1/learning/experiences/programs",
+    "{\"json\": {\"memory_collection_id\": \"lessons\", \"user_id\": \"customer\", \"agent_id\": \"memory-agent\", \"policy_key\": \"ops:v1\", \"worker_key_id\": \"key\", \"config\": {\"model\": \"m\"}}}"
+   ]
+  ],
+  "search:resource": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"limit\": 10, \"search_type\": \"hybrid\", \"filters\": {}, \"include_low_confidence\": false, \"group_by_source\": true, \"debug\": false, \"view\": \"compact\", \"include_proof_context\": false}}"
+   ]
+  ],
+  "search:client": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"limit\": 10, \"search_type\": \"hybrid\", \"filters\": {}, \"include_low_confidence\": false, \"group_by_source\": true, \"debug\": false, \"view\": \"compact\", \"include_proof_context\": false}}"
+   ]
+  ],
+  "search_with_proof:resource-least": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"limit\": 10, \"search_type\": \"hybrid\", \"filters\": {}, \"include_low_confidence\": false, \"group_by_source\": true, \"debug\": false, \"view\": \"compact\"}}"
+   ]
+  ],
+  "search_with_proof:resource-most": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"collection_id\": \"collection\", \"user_id\": \"customer\", \"agent_id\": \"agent\", \"run_id\": \"run\", \"limit\": 3, \"search_type\": \"hybrid\", \"filters\": {\"a\": 1}, \"include_low_confidence\": true, \"group_by_source\": true, \"debug\": false, \"view\": \"compact\", \"fast\": true, \"threshold\": 0.2, \"include_profile\": true, \"include_superseded\": true, \"known_memories\": []}}"
+   ]
+  ],
+  "search_with_proof:client": [
+   [
+    "POST",
+    "/v1/search",
+    "{\"json\": {\"query\": \"q\", \"collection_id\": \"collection\", \"user_id\": \"customer\", \"limit\": 10, \"search_type\": \"hybrid\", \"filters\": {}, \"include_low_confidence\": false, \"group_by_source\": true, \"debug\": false, \"view\": \"compact\", \"include_superseded\": true}}"
+   ]
+  ]
+ }
+}

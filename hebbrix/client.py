@@ -94,7 +94,7 @@ class MemoryClient:
         """Get request headers."""
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "hebbrix-python/2.12.3",
+            "User-Agent": "hebbrix-python/2.12.4",
         }
 
         if self.api_key:
@@ -257,6 +257,7 @@ class MemoryClient:
         debug: bool = False,
         view: Optional[str] = None,
         known_memories: Optional[KnownMemoriesInput] = None,
+        include_conversations: bool = False,
     ) -> List[Dict[str, Any]]:
         """
         Search memories.
@@ -269,6 +270,8 @@ class MemoryClient:
             filters: Additional filters
             known_memories: The memories you already hold; see
                 ``search_with_proof``
+            include_conversations: Also return passages of earlier conversations;
+                see ``search_with_proof``
 
         Returns:
             List of search results
@@ -289,6 +292,7 @@ class MemoryClient:
             debug=debug,
             view=view,
             known_memories=known_memories,
+            include_conversations=include_conversations,
         )
 
     async def search_with_proof(
@@ -310,13 +314,17 @@ class MemoryClient:
         include_superseded: bool = False,
         include_profile: bool = False,
         known_memories: Optional[KnownMemoriesInput] = None,
+        include_conversations: bool = False,
     ) -> Dict[str, Any]:
         """Search and return the response's rows, its abstention fields
         (``answer_status``, ``abstain_recommended``: ``hebbrix.should_answer``
         decides from them) and the automatic ProofLoop context.
         ``known_memories``: the memories you already hold (a
         ``hebbrix.KnownMemories``); rows held at the version shown come back
-        in ``known_unchanged`` instead of ``results``."""
+        in ``known_unchanged`` instead of ``results``.
+        ``include_conversations=True`` also returns related passages of earlier
+        conversations after the memories, flagged ``low_confidence`` (accounts on
+        the older engine answer 422)."""
 
         return await self.search_resource.search_with_proof(
             query=query,
@@ -336,6 +344,7 @@ class MemoryClient:
             include_superseded=include_superseded,
             include_profile=include_profile,
             known_memories=known_memories,
+            include_conversations=include_conversations,
         )
 
     async def reason(

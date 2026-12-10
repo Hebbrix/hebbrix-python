@@ -12,7 +12,7 @@ def _validate_advice_view(view):
 
 def _confirmation_payload(observation_id, idempotency_key, success, confirmed,
                           collection_id=None, user_id=None, source_system=None,
-                          source_event_id=None, evidence_digest=None):
+                          source_event_id=None, evidence_digest=None, agent_id=None):
     if type(success) is not bool or confirmed is not True:
         raise ValueError("explicit Boolean success and confirmed=True are required")
     for field, value in (("observation_id", observation_id),
@@ -23,7 +23,7 @@ def _confirmation_payload(observation_id, idempotency_key, success, confirmed,
         observation_id=observation_id, idempotency_key=idempotency_key,
         success=success, confirmed=True, collection_id=collection_id, user_id=user_id,
         source_system=source_system, source_event_id=source_event_id,
-        evidence_digest=evidence_digest,
+        evidence_digest=evidence_digest, agent_id=agent_id,
     ).items() if value is not None}
 
 
@@ -60,7 +60,9 @@ def _validate_advisor_horizon(remaining_decisions, max_pilot_decisions):
             raise ValueError("{} must be an integer within the API limit".format(field))
 
 
-def _validate_advisor_scope(policy_key, collection_id, user_id, idempotency_key):
+def _validate_advisor_scope(
+    policy_key, collection_id, user_id, idempotency_key, agent_id=None
+):
     if (
         type(policy_key) is not str
         or not 1 <= len(policy_key) <= 100
@@ -70,6 +72,7 @@ def _validate_advisor_scope(policy_key, collection_id, user_id, idempotency_key)
     for field, value, limit in (
         ("collection_id", collection_id, None),
         ("user_id", user_id, 255),
+        ("agent_id", agent_id, 255),
         ("idempotency_key", idempotency_key, 160),
     ):
         if value is not None and (

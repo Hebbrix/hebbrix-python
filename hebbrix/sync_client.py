@@ -24,6 +24,7 @@ from hebbrix.resources import (
     _reason_payload,
     _search_payload,
 )
+from hebbrix._wire import given
 from hebbrix._advice import _snapshot_advisor_inputs, _validated_advisor_selection, _validate_advisor_scope, _validate_advisor_horizon
 
 
@@ -596,6 +597,7 @@ class SyncSearchResource:
         include_profile: bool = False,
         include_superseded: bool = False,
         known_memories: Optional[KnownMemoriesInput] = None,
+        include_conversations: bool = False,
     ) -> Dict[str, Any]:
         response = self.client.post(
             "/v1/search",
@@ -619,6 +621,7 @@ class SyncSearchResource:
                 include_profile=include_profile,
                 include_superseded=include_superseded,
                 known_memories=known_memories,
+                include_conversations=include_conversations,
             ),
         )
         return _canonical_search_envelope(response)
@@ -663,6 +666,8 @@ class SyncSearchResource:
 
 
 class SyncProofLoopResource:
+    """The blocking ``hebbrix.resources.ProofLoopResource``: same arguments."""
+
     def __init__(self, client: "SyncMemoryClient"):
         self.client = client
 
@@ -674,7 +679,9 @@ class SyncProofLoopResource:
         proof_context: Optional[Any] = None,
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        respect_rules_and_corrections: bool = False,
         **kwargs,
     ) -> Dict[str, Any]:
         """Log one decision among 1-50 candidate actions.
@@ -685,6 +692,12 @@ class SyncProofLoopResource:
         when that candidate becomes the decision's action, its outcome is
         credited to those memories. A ``proof_context`` attests what was
         retrieved but never earns per-memory outcome credit by itself.
+
+        ``agent_id`` makes the decision that agent's own: learned from, and read
+        back, under the same ``agent_id``. ``respect_rules_and_corrections=True``
+        never chooses an action that a rule or correction stored in exactly this
+        scope forbids here; ``rules_check`` in the response says what it left out
+        and what it could not settle. Accounts on the older engine answer 422.
         """
         token = (
             proof_context.get("token")
@@ -698,6 +711,10 @@ class SyncProofLoopResource:
             "user_id": user_id,
             "idempotency_key": idempotency_key,
             **kwargs,
+            **given(
+                agent_id=agent_id,
+                respect_rules_and_corrections=respect_rules_and_corrections or None,
+            ),
         }
         if token:
             body["proof_context_token"] = token
@@ -726,6 +743,7 @@ class SyncProofLoopResource:
         metric_keys: List[str],
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Owner-session administration; the agent cannot register its own verifier."""
         return self.client.post(
@@ -737,6 +755,7 @@ class SyncProofLoopResource:
                 "metric_keys": metric_keys,
                 "collection_id": collection_id,
                 "user_id": user_id,
+                **given(agent_id=agent_id),
             },
         )
 
@@ -754,6 +773,7 @@ class SyncProofLoopResource:
         idempotency_key: str,
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Create a scoped durable episode; never grants execution permission."""
         return self.client.post(
@@ -764,6 +784,7 @@ class SyncProofLoopResource:
                 "idempotency_key": idempotency_key,
                 "collection_id": collection_id,
                 "user_id": user_id,
+                **given(agent_id=agent_id),
             },
         )
 
@@ -785,21 +806,29 @@ class SyncProofLoopResource:
         *,
         attempt_id: str,
         status: str,
-        actual_action_key: str,
+        actual_action_key: Optional[str] = None,
         arguments_digest: str,
         evidence_digest: Optional[str] = None,
         occurred_at: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        executed_action_key: Optional[str] = None,
+        override_reason: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Record an execution claim, not an instruction to execute.
 
         A retry with the same idempotency_key returns the execution the key first
         recorded (replayed true); the key with a different execution is 409.
+
+        ``executed_action_key``: the action that ran in place of the one the decision
+        chose. The decision's outcome is then credited to it, and ``actual_action_key``
+        may be left out; ``override_reason`` says why. The older engine answers 422.
         """
+        if actual_action_key is None and executed_action_key is None:
+            raise TypeError("actual_action_key or executed_action_key is required")
         body = {
             "attempt_id": attempt_id,
             "status": status,
-            "actual_action_key": actual_action_key,
+            **given(actual_action_key=actual_action_key),
             "arguments_digest": arguments_digest,
         }
         if evidence_digest is not None:
@@ -808,6 +837,12 @@ class SyncProofLoopResource:
             body["occurred_at"] = occurred_at
         if idempotency_key is not None:
             body["idempotency_key"] = idempotency_key
+        body.update(
+            given(
+                executed_action_key=executed_action_key,
+                override_reason=override_reason,
+            )
+        )
         return self.client.post(
             f"/v1/learning/decisions/{quote(decision_id, safe='')}/executions",
             json=body,
@@ -824,12 +859,14 @@ class SyncProofLoopResource:
     def assess_experience(
         self, *, candidate: Dict[str, Any], context: Dict[str, Any],
         collection_id: Optional[str] = None, user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Revalidate an experience hypothesis. Never grants execution permission."""
         return self.client.post(
             "/v1/learning/experiences/assess",
             json={"candidate": candidate, "context": context,
-                  "collection_id": collection_id, "user_id": user_id},
+                  "collection_id": collection_id, "user_id": user_id,
+                  **given(agent_id=agent_id)},
         )
 
     def experience_context(
@@ -837,9 +874,14 @@ class SyncProofLoopResource:
         references: List[Dict[str, Any]], context: Dict[str, Any],
         evidence_collection_id: Optional[str] = None,
         user_id: Optional[str] = None, agent_id: Optional[str] = None,
+        evidence_agent_id: Optional[str] = None,
         run_id: Optional[str] = None, max_context_bytes: int = 16000,
     ) -> Dict[str, Any]:
-        """Revalidate stored hypotheses. The response is not execution permission."""
+        """Revalidate stored hypotheses. The response is not execution permission.
+
+        ``agent_id`` is the agent whose memories are used; ``evidence_agent_id`` the
+        agent whose decisions are the evidence (the older engine answers 422).
+        """
         return self.client.post(
             "/v1/learning/experiences/context",
             json={
@@ -848,6 +890,7 @@ class SyncProofLoopResource:
                 "user_id": user_id, "agent_id": agent_id, "run_id": run_id,
                 "policy_key": policy_key, "references": references,
                 "context": context, "max_context_bytes": max_context_bytes,
+                **given(evidence_agent_id=evidence_agent_id),
             },
         )
 
@@ -891,6 +934,7 @@ class SyncProofLoopResource:
         context_schema: Dict[str, Any],
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Enroll before any decisions; changing learning semantics needs a new policy."""
         return self.client.request(
@@ -900,6 +944,7 @@ class SyncProofLoopResource:
                 "context_schema": context_schema,
                 "collection_id": collection_id,
                 "user_id": user_id,
+                **given(agent_id=agent_id),
             },
         )
 
@@ -909,12 +954,17 @@ class SyncProofLoopResource:
         *,
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         return self.client.get(
             f"/v1/learning/policies/{quote(policy_key, safe='')}/context-schema",
             params={
                 k: v
-                for k, v in {"collection_id": collection_id, "user_id": user_id}.items()
+                for k, v in {
+                    "collection_id": collection_id,
+                    "user_id": user_id,
+                    "agent_id": agent_id,
+                }.items()
                 if v is not None
             },
         )
@@ -922,6 +972,7 @@ class SyncProofLoopResource:
     def setup_policy(self, policy_key: str, *, context_schema: Dict[str, Any],
                            actions: Dict[str, Any], collection_id: Optional[str] = None,
                            user_id: Optional[str] = None,
+                           agent_id: Optional[str] = None,
                            configuration: Optional[Dict[str, Any]] = None,
                            value_objective: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """One atomic setup call. Risk/target/description are supplied by the owner.
@@ -932,20 +983,23 @@ class SyncProofLoopResource:
             json=dict(collection_id=collection_id, user_id=user_id,
                 context_schema=context_schema,
                 configuration={**(configuration or {}), "actions": actions},
-                **({"value_objective": value_objective} if value_objective is not None else {})))
+                **({"value_objective": value_objective} if value_objective is not None else {}),
+                **given(agent_id=agent_id)))
 
     def learning_report(self, policy_key: str, *, days: int = 7,
                               collection_id: Optional[str] = None,
-                              user_id: Optional[str] = None) -> Dict[str, Any]:
+                              user_id: Optional[str] = None,
+                              agent_id: Optional[str] = None) -> Dict[str, Any]:
         """Bounded descriptive report, not a causal uplift or execution guarantee."""
         return self.client.get(f"/v1/learning/policies/{quote(policy_key, safe='')}/report",
             params={k: v for k, v in dict(days=days, collection_id=collection_id,
-                user_id=user_id).items() if v is not None})
+                user_id=user_id, agent_id=agent_id).items() if v is not None})
 
     def decide_with_advice(self, *, policy_key: str, candidates: List[Dict[str, Any]],
                                  context: Dict[str, Any], advisor,
                                  collection_id: Optional[str] = None,
                                  user_id: Optional[str] = None,
+                                 agent_id: Optional[str] = None,
                                  idempotency_key: Optional[str] = None,
                                  remaining_decisions: Optional[int] = None,
                                  max_pilot_decisions: Optional[int] = None,
@@ -959,7 +1013,7 @@ class SyncProofLoopResource:
         remain caller-reported, not authenticated randomization. No tool execution
         or outcome is recorded by this helper.
         """
-        _validate_advisor_scope(policy_key, collection_id, user_id, idempotency_key)
+        _validate_advisor_scope(policy_key, collection_id, user_id, idempotency_key, agent_id)
         _validate_advisor_horizon(remaining_decisions, max_pilot_decisions)
         from ._advice import _validate_advice_view
         _validate_advice_view(view)
@@ -969,28 +1023,33 @@ class SyncProofLoopResource:
         card = self.policy_advice(policy_key, context=context,
             collection_id=collection_id, user_id=user_id,
             remaining_decisions=remaining_decisions, max_pilot_decisions=max_pilot_decisions,
-            **({"view": view} if view is not None else {}))
+            **given(view=view, agent_id=agent_id))
         selection = _validated_advisor_selection(advisor(card), keys)
         return self.decide(policy_key=policy_key, candidates=candidates, context=context,
             collection_id=collection_id, user_id=user_id, idempotency_key=idempotency_key,
-            mode="observe", **selection)
+            mode="observe", **given(agent_id=agent_id), **selection)
 
     def configure_policy(self, policy_key: str, *, configuration: Dict[str, Any],
                                expected_revision: int = 0, collection_id: Optional[str] = None,
-                               user_id: Optional[str] = None) -> Dict[str, Any]:
+                               user_id: Optional[str] = None,
+                               agent_id: Optional[str] = None) -> Dict[str, Any]:
         """Explicit risk/strategy opt-in, revision-checked; not execution permission."""
         return self.client.request("PUT",
             f"/v1/learning/policies/{quote(policy_key, safe='')}/configuration",
             json=dict(configuration=configuration, expected_revision=expected_revision,
-                      collection_id=collection_id, user_id=user_id))
+                      collection_id=collection_id, user_id=user_id,
+                      **given(agent_id=agent_id)))
 
     def policy_configuration(self, policy_key: str, *, collection_id: Optional[str] = None,
-                                   user_id: Optional[str] = None) -> Dict[str, Any]:
+                                   user_id: Optional[str] = None,
+                                   agent_id: Optional[str] = None) -> Dict[str, Any]:
         return self.client.get(f"/v1/learning/policies/{quote(policy_key, safe='')}/configuration",
-            params={k: v for k, v in dict(collection_id=collection_id, user_id=user_id).items() if v is not None})
+            params={k: v for k, v in dict(collection_id=collection_id, user_id=user_id,
+                agent_id=agent_id).items() if v is not None})
 
     def policy_advice(self, policy_key: str, *, context: Optional[Dict[str, Any]] = None,
                       collection_id: Optional[str] = None, user_id: Optional[str] = None,
+                            agent_id: Optional[str] = None,
                       remaining_decisions: Optional[int] = None,
                       max_pilot_decisions: Optional[int] = None,
                       view: Optional[str] = None) -> Dict[str, Any]:
@@ -999,7 +1058,7 @@ class SyncProofLoopResource:
         _validate_advice_view(view)
         return self.client.get(f"/v1/learning/policies/{quote(policy_key, safe='')}/advice",
             params={k: v for k, v in dict(context=json.dumps(context or {}),
-                collection_id=collection_id, user_id=user_id,
+                collection_id=collection_id, user_id=user_id, agent_id=agent_id,
                 remaining_decisions=remaining_decisions, max_pilot_decisions=max_pilot_decisions,
                 view=view).items() if v is not None})
 
@@ -1022,6 +1081,7 @@ class SyncProofLoopResource:
         max_value: float,
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
         **kwargs,
     ) -> Dict[str, Any]:
         return self.client.post(
@@ -1035,6 +1095,7 @@ class SyncProofLoopResource:
                 "collection_id": collection_id,
                 "user_id": user_id,
                 **kwargs,
+                **given(agent_id=agent_id),
             },
         )
 
@@ -1044,6 +1105,7 @@ class SyncProofLoopResource:
         policy_key: Optional[str] = None,
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         params = {
             key: value
@@ -1051,6 +1113,7 @@ class SyncProofLoopResource:
                 "policy_key": policy_key,
                 "collection_id": collection_id,
                 "user_id": user_id,
+                "agent_id": agent_id,
             }.items()
             if value is not None
         }
@@ -1062,6 +1125,7 @@ class SyncProofLoopResource:
         *,
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
         action_keys: Optional[List[str]] = None,
         context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
@@ -1070,6 +1134,7 @@ class SyncProofLoopResource:
             for key, value in {
                 "collection_id": collection_id,
                 "user_id": user_id,
+                "agent_id": agent_id,
                 "action_key": action_keys,
                 "context": json.dumps(context) if context is not None else None,
             }.items()
@@ -1085,7 +1150,8 @@ class SyncProofLoopResource:
         *,
         collection_id: Optional[str] = None,
         user_id: Optional[str] = None,
-        limit: int = 5000,
+        agent_id: Optional[str] = None,
+        limit: int = 500,
     ) -> Dict[str, Any]:
         return self.client.post(
             f"/v1/learning/policies/{policy_key}/evaluate",
@@ -1093,7 +1159,61 @@ class SyncProofLoopResource:
                 "collection_id": collection_id,
                 "user_id": user_id,
                 "limit": limit,
+                **given(agent_id=agent_id),
             },
+        )
+
+    def report_environment_change(
+        self,
+        policy_key: str,
+        *,
+        reason: str,
+        context: Optional[Dict[str, Any]] = None,
+        idempotency_key: Optional[str] = None,
+        collection_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Say that what works has changed for a policy (a migration, a new release).
+
+        Decisions explore again at once, and outcomes from before count only as far
+        as later ones bear them out. ``context`` limits the report to decisions with
+        those values. Later outcomes confirm or refute it; nothing is deleted and no
+        execution is permitted. Accounts on the older engine answer 404.
+        """
+        return self.client.post(
+            f"/v1/learning/policies/{quote(policy_key, safe='')}/environment-change",
+            json={
+                "reason": reason,
+                **given(
+                    context=context,
+                    idempotency_key=idempotency_key,
+                    collection_id=collection_id,
+                    user_id=user_id,
+                    agent_id=agent_id,
+                ),
+            },
+        )
+
+    def environment_changes(
+        self,
+        policy_key: str,
+        *,
+        collection_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """The environment changes reported for a policy, newest first, each with its
+        status (active, confirmed, refuted or superseded). The older engine: 404."""
+        return self.client.get(
+            f"/v1/learning/policies/{quote(policy_key, safe='')}/environment-changes",
+            params=given(
+                collection_id=collection_id,
+                user_id=user_id,
+                agent_id=agent_id,
+                limit=limit,
+            ),
         )
 
     def record_outcome(
@@ -1105,11 +1225,18 @@ class SyncProofLoopResource:
         success: Optional[bool] = None,
         idempotency_key: Optional[str] = None,
         expected_outcome_revision: Optional[int] = None,
+        executed_action_key: Optional[str] = None,
+        override_reason: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Report a decision's outcome. A report that changes an outcome already
         reported is recorded as a revision (outcome_revision, outcome_revisions,
         revised). expected_outcome_revision (0: no outcome yet) makes the report
-        409 unless the decision is still at that revision."""
+        409 unless the decision is still at that revision.
+
+        ``executed_action_key``: the action that ran in place of the one the decision
+        chose; the outcome is credited to it. One that was not among the candidates
+        is recorded and never learned from. ``override_reason`` says why. The older
+        engine answers 422."""
         body = {
             "observations": observations or [],
             "reward": reward,
@@ -1118,6 +1245,12 @@ class SyncProofLoopResource:
         }
         if expected_outcome_revision is not None:
             body["expected_outcome_revision"] = expected_outcome_revision
+        body.update(
+            given(
+                executed_action_key=executed_action_key,
+                override_reason=override_reason,
+            )
+        )
         return self.client.post(
             f"/v1/learning/decisions/{decision_id}/outcomes",
             json=body,
@@ -1130,6 +1263,7 @@ class SyncProofLoopResource:
                         idempotency_key: str, success: bool, confirmed: bool,
                         collection_id: Optional[str] = None,
                         user_id: Optional[str] = None,
+                        agent_id: Optional[str] = None,
                         source_system: Optional[str] = None,
                         source_event_id: Optional[str] = None,
                         evidence_digest: Optional[str] = None) -> Dict[str, Any]:
@@ -1137,7 +1271,7 @@ class SyncProofLoopResource:
         from ._advice import _confirmation_payload
         body = _confirmation_payload(observation_id, idempotency_key, success,
             confirmed, collection_id, user_id, source_system, source_event_id,
-            evidence_digest)
+            evidence_digest, agent_id)
         return self.client.post(
             f"/v1/learning/decisions/{quote(decision_id, safe='')}/confirm-capture",
             json=body)
@@ -1162,7 +1296,7 @@ class SyncMemoryClient:
         self.source = source or os.getenv("HEBBRIX_SOURCE")
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "hebbrix-python/2.12.3",
+            "User-Agent": "hebbrix-python/2.12.4",
         }
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
