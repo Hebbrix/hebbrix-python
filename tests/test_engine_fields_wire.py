@@ -10,6 +10,7 @@ import copy
 import inspect
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -479,6 +480,41 @@ def test_an_environment_change_is_reported_and_listed(kind):
             CHANGE + "s",
             {"params": more},
         )
+
+
+PAST = "/v1/learning/policies/a%2Fb%3Ac/"
+
+
+@BOTH
+def test_past_decisions_are_taught_counted_and_taken_out(kind):
+    def call(method, *args, **kwargs):
+        CALLS["_"] = ("proofloop", ["a/b:c", *args], kwargs)
+        try:
+            ((http, path, text),) = sent(kind, "_", method=method)
+        finally:
+            del CALLS["_"]
+        return http, path, json.loads(text)
+
+    said = {"id": "t-1", "action_key": "wait", "context": CONTEXT, "success": True}
+    day = "2026-11-02T09:30:00+00:00"
+    given = [
+        {**said, "decided_at": datetime.fromisoformat(day)},
+        {**said, "decided_at": day},
+    ]
+    for scope in ({}, {**SCOPE, **AGENT}):
+        assert call("add_past_decisions", given, **scope) == (
+            "POST",
+            PAST + "past-decisions",
+            {"json": {"decisions": [{**said, "decided_at": day}] * 2, **scope}},
+        )
+        for method, http, path in (
+            ("past_decisions", "GET", "past-decisions"),
+            ("delete_past_decisions", "DELETE", "past-decisions"),
+            ("policy_lessons", "GET", "lessons"),
+            ("policy_text_kinds", "GET", "text-kinds"),
+        ):
+            assert call(method, **scope) == (http, PAST + path, {"params": scope})
+    assert isinstance(given[0]["decided_at"], datetime)  # the caller's own is not changed
 
 
 @BOTH

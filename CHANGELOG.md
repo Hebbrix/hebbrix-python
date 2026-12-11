@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.12.5 — 2026-12-11 (teach a policy your past decisions, read what it learned)
+
+For accounts on the memory engine (server 1.4.67); others answer 404. Nothing that existed changes.
+
+- `proofloop.add_past_decisions(policy_key, decisions)`: decisions your own system made, with how they came out, so that a policy starts from your history. Up to 1000 a call; `past_decisions(policy_key)` counts them and `delete_past_decisions(policy_key)` takes them out again.
+- `proofloop.policy_lessons(policy_key)`: what a policy learned, in sentences. `learner={"mode": "auto", "save_lessons": True}` in its configuration also keeps them as memories that search finds.
+- `proofloop.policy_text_kinds(policy_key)`: what a `{"type": "text"}` context field (a ticket's text, say) is read as.
+
 ## 2.12.4 — 2026-12-09 (one agent's outcomes, rules a decision must respect, what really ran)
 
 For accounts on the memory engine (server 1.4.64); other accounts answer 422 to these arguments, 404 to the environment-change calls. Each is optional and sent only when given; without them requests are unchanged.

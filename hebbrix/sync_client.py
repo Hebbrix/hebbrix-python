@@ -24,7 +24,7 @@ from hebbrix.resources import (
     _reason_payload,
     _search_payload,
 )
-from hebbrix._wire import given
+from hebbrix._wire import given, with_times
 from hebbrix._advice import _snapshot_advisor_inputs, _validated_advisor_selection, _validate_advisor_scope, _validate_advisor_horizon
 
 
@@ -1216,6 +1216,103 @@ class SyncProofLoopResource:
             ),
         )
 
+    def policy_lessons(
+        self,
+        policy_key: str,
+        *,
+        collection_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """What a policy learned, one sentence per situation in which one action works
+        better than the others, with the outcomes that say so. A configuration's
+        ``learner={"save_lessons": True}`` also keeps them as memories. Accounts on
+        the older engine answer 404."""
+        return self.client.get(
+            f"/v1/learning/policies/{quote(policy_key, safe='')}/lessons",
+            params=given(
+                collection_id=collection_id, user_id=user_id, agent_id=agent_id
+            ),
+        )
+
+    def policy_text_kinds(
+        self,
+        policy_key: str,
+        *,
+        collection_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """The kinds a policy's ``{"type": "text"}`` context fields are read as, each
+        with a few example texts. Accounts on the older engine answer 404."""
+        return self.client.get(
+            f"/v1/learning/policies/{quote(policy_key, safe='')}/text-kinds",
+            params=given(
+                collection_id=collection_id, user_id=user_id, agent_id=agent_id
+            ),
+        )
+
+    def add_past_decisions(
+        self,
+        policy_key: str,
+        decisions: List[Dict[str, Any]],
+        *,
+        collection_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Teach a policy decisions your own system made before it (up to 1000 a call).
+
+        Each is ``{"action_key", "decided_at", "context", "success"}``, or ``metrics``
+        in place of ``success``; an ``id`` of yours makes sending it twice count once.
+        All or none: an invalid one adds nothing (422 names each). They are evidence
+        for the learner and no decisions of the policy, so reports leave them out.
+        Accounts on the older engine answer 404.
+        """
+        return self.client.post(
+            f"/v1/learning/policies/{quote(policy_key, safe='')}/past-decisions",
+            json={
+                "decisions": with_times(decisions),
+                **given(
+                    collection_id=collection_id, user_id=user_id, agent_id=agent_id
+                ),
+            },
+        )
+
+    def past_decisions(
+        self,
+        policy_key: str,
+        *,
+        collection_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """How many past decisions a policy was taught, from when to when, and per
+        action how many worked. Accounts on the older engine answer 404."""
+        return self.client.get(
+            f"/v1/learning/policies/{quote(policy_key, safe='')}/past-decisions",
+            params=given(
+                collection_id=collection_id, user_id=user_id, agent_id=agent_id
+            ),
+        )
+
+    def delete_past_decisions(
+        self,
+        policy_key: str,
+        *,
+        collection_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        agent_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Take all of a policy's past decisions in this scope out again. Its own
+        decisions and outcomes stay. Accounts on the older engine answer 404."""
+        return self.client.delete(
+            f"/v1/learning/policies/{quote(policy_key, safe='')}/past-decisions",
+            params=given(
+                collection_id=collection_id, user_id=user_id, agent_id=agent_id
+            ),
+        )
+
     def record_outcome(
         self,
         decision_id: str,
@@ -1296,7 +1393,7 @@ class SyncMemoryClient:
         self.source = source or os.getenv("HEBBRIX_SOURCE")
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "hebbrix-python/2.12.4",
+            "User-Agent": "hebbrix-python/2.12.5",
         }
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"

@@ -94,7 +94,7 @@ class MemoryClient:
         """Get request headers."""
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "hebbrix-python/2.12.4",
+            "User-Agent": "hebbrix-python/2.12.5",
         }
 
         if self.api_key:
