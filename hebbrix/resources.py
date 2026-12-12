@@ -2069,6 +2069,7 @@ class ProofLoopResource(BaseResource):
         expected_outcome_revision: Optional[int] = None,
         executed_action_key: Optional[str] = None,
         override_reason: Optional[str] = None,
+        note: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Report a decision's outcome. A report that changes an outcome already
         reported is recorded as a revision (outcome_revision, outcome_revisions,
@@ -2077,8 +2078,9 @@ class ProofLoopResource(BaseResource):
 
         ``executed_action_key``: the action that ran in place of the one the decision
         chose; the outcome is credited to it. One that was not among the candidates
-        is recorded and never learned from. ``override_reason`` says why. The older
-        engine answers 422."""
+        is recorded and never learned from. ``override_reason`` says why. ``note``:
+        why it worked or did not, in words; the policy's texts are sorted into kinds
+        with it. The older engine answers 422 to these three."""
         body = {
             "observations": observations or [],
             "reward": reward,
@@ -2091,11 +2093,34 @@ class ProofLoopResource(BaseResource):
             given(
                 executed_action_key=executed_action_key,
                 override_reason=override_reason,
+                note=note,
             )
         )
         return await self.client.post(
             f"/v1/learning/decisions/{decision_id}/outcomes",
             json=body,
+        )
+
+    async def read_reply(
+        self,
+        decision_id: str,
+        text: str,
+        *,
+        observed_at: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Read what the person the action was for wrote back as the decision's
+        outcome (memory engine; 404 on the older engine). ``reply_reading`` in the
+        answer says what it was read as (worked, failed or unclear), how sure, the
+        words it rests on and whether it counted; an outcome reported for the
+        decision always counts over it. The same text or idempotency_key again is
+        read once (replayed true)."""
+        return await self.client.post(
+            f"/v1/learning/decisions/{quote(decision_id, safe='')}/replies",
+            json={
+                "text": text,
+                **given(observed_at=observed_at, idempotency_key=idempotency_key),
+            },
         )
 
     async def confirm_capture(self, decision_id: str, *, observation_id: str,

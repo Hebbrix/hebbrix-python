@@ -324,7 +324,7 @@ NEW = {
     "list_metrics": AGENT,
     "policy_insights": AGENT,
     "evaluate_policy": AGENT,
-    "record_outcome": RAN,
+    "record_outcome": {**RAN, "note": "cleared the cache, no change; the token had expired"},
     "confirm_capture": AGENT,
     "register": LESSONS,
     "search": TALK,
@@ -515,6 +515,24 @@ def test_past_decisions_are_taught_counted_and_taken_out(kind):
         ):
             assert call(method, **scope) == (http, PAST + path, {"params": scope})
     assert isinstance(given[0]["decided_at"], datetime)  # the caller's own is not changed
+
+
+@BOTH
+def test_a_reply_is_sent_to_be_read_as_the_decision_s_outcome(kind):
+    def call(*args, **kwargs):
+        CALLS["_"] = ("proofloop", list(args), kwargs)
+        try:
+            ((http, path, text),) = sent(kind, "_", method="read_reply")
+        finally:
+            del CALLS["_"]
+        return http, path, json.loads(text)
+
+    for more in ({}, {"observed_at": "2026-12-12T09:00:00Z", "idempotency_key": "r-1"}):
+        assert call("d/1", "That fixed it, thanks!", **more) == (
+            "POST",
+            "/v1/learning/decisions/d%2F1/replies",
+            {"json": {"text": "That fixed it, thanks!", **more}},
+        )
 
 
 @BOTH

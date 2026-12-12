@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.12.6 — 2026-12-12 (say why it worked, read replies as outcomes)
+
+For accounts on the memory engine (server 1.4.69); other accounts answer 422 to `note`, 404 to `read_reply`. Nothing that existed changes.
+
+- `record_outcome(..., note="...")`: why it worked or did not, in words ("the cache was stale; clearing it fixed it"). A policy with a `{"type": "text"}` context field reads these notes when it sorts that field's texts into kinds.
+- `proofloop.read_reply(decision_id, text)`: what the person the decision acted for wrote back, read as the decision's outcome. Worked or failed when the reply says so plainly enough; counted at its confidence, at most 0.9 of a reported outcome; never over an outcome you reported. A reply that says neither records nothing. `reply_reading` in the response says what it was read as, how sure, the words it rests on and whether it counted. The same text (or `idempotency_key`) again is read once.
+- Two configuration keys, passed in the dicts you already send: `learner={"mode": "auto", "read_replies": True}` reads the user's messages saved with `memories.process` as replies to their open decisions; a text context field takes `"kinds": [{"name": ..., "description": ...}, ...]` (2 to 12) naming the kinds of text you already know, and any field takes a `"description"`.
+
 ## 2.12.5 — 2026-12-11 (teach a policy your past decisions, read what it learned)
 
 For accounts on the memory engine (server 1.4.67); others answer 404. Nothing that existed changes.
