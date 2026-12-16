@@ -1,10 +1,7 @@
 {
-  "openapi_sha256": "9d454982b1ec7b4e7260a3c739763429b699ae4f6a2984a1d007a215bcfdd4d4",
+  "openapi_sha256": "a6b1c9d9908dbcea1c66170dfae60f169667b7e67dc5b4dbfaea877496116351",
   "paths": {
     "/": {
-      "get": {}
-    },
-    "/benchmarks/locomo-2026-02.json": {
       "get": {}
     },
     "/health": {
@@ -67,6 +64,15 @@
     },
     "/v1/auth/google/callback": {
       "post": {}
+    },
+    "/v1/auth/google/link/callback": {
+      "post": {}
+    },
+    "/v1/auth/google/link/start": {
+      "post": {}
+    },
+    "/v1/auth/google/link/status": {
+      "get": {}
     },
     "/v1/auth/google/login": {
       "get": {}
@@ -431,9 +437,6 @@
     "/v1/knowledge-graph/status/{memory_id}": {
       "get": {}
     },
-    "/v1/knowledge-graph/test-neo4j": {
-      "get": {}
-    },
     "/v1/knowledge-graph/timeline/{entity_name}": {
       "get": {}
     },
@@ -449,11 +452,17 @@
     "/v1/learning/decisions": {
       "post": {}
     },
+    "/v1/learning/decisions/batch": {
+      "post": {}
+    },
     "/v1/learning/decisions/{decision_id}": {
       "get": {}
     },
     "/v1/learning/decisions/{decision_id}/assessment": {
       "get": {}
+    },
+    "/v1/learning/decisions/{decision_id}/confirm-capture": {
+      "post": {}
     },
     "/v1/learning/decisions/{decision_id}/executions": {
       "post": {}
@@ -463,6 +472,9 @@
     },
     "/v1/learning/decisions/{decision_id}/proof": {
       "get": {}
+    },
+    "/v1/learning/decisions/{decision_id}/replies": {
+      "post": {}
     },
     "/v1/learning/episodes": {
       "post": {}
@@ -602,6 +614,9 @@
       "get": {},
       "post": {}
     },
+    "/v1/learning/outcomes/batch": {
+      "post": {}
+    },
     "/v1/learning/policies/{policy_key}/advice": {
       "get": {}
     },
@@ -613,16 +628,78 @@
       "get": {},
       "put": {}
     },
+    "/v1/learning/policies/{policy_key}/environment-change": {
+      "post": {}
+    },
+    "/v1/learning/policies/{policy_key}/environment-changes": {
+      "get": {}
+    },
     "/v1/learning/policies/{policy_key}/evaluate": {
       "post": {}
     },
     "/v1/learning/policies/{policy_key}/insights": {
       "get": {}
     },
+    "/v1/learning/policies/{policy_key}/lessons": {
+      "get": {}
+    },
+    "/v1/learning/policies/{policy_key}/past-decisions": {
+      "delete": {},
+      "get": {},
+      "post": {}
+    },
+    "/v1/learning/policies/{policy_key}/proposals": {
+      "get": {},
+      "post": {}
+    },
+    "/v1/learning/policies/{policy_key}/proposals/{proposal_id}": {
+      "get": {}
+    },
+    "/v1/learning/policies/{policy_key}/proposals/{proposal_id}/evaluate": {
+      "post": {}
+    },
     "/v1/learning/policies/{policy_key}/report": {
       "get": {}
     },
     "/v1/learning/policies/{policy_key}/setup": {
+      "post": {}
+    },
+    "/v1/learning/policies/{policy_key}/text-kinds": {
+      "get": {}
+    },
+    "/v1/learning/profit/decisions": {
+      "post": {}
+    },
+    "/v1/learning/profit/decisions/{decision_id}/ledger": {
+      "get": {}
+    },
+    "/v1/learning/profit/decisions/{decision_id}/outcomes": {
+      "post": {}
+    },
+    "/v1/learning/profit/programs/{policy_key}": {
+      "get": {},
+      "put": {}
+    },
+    "/v1/learning/profit/programs/{policy_key}/export": {
+      "get": {}
+    },
+    "/v1/learning/profit/programs/{policy_key}/frozen-snapshots": {
+      "post": {}
+    },
+    "/v1/learning/profit/programs/{policy_key}/periods/{period}/close": {
+      "post": {}
+    },
+    "/v1/learning/profit/programs/{policy_key}/rate-cards": {
+      "get": {},
+      "post": {}
+    },
+    "/v1/learning/profit/programs/{policy_key}/report": {
+      "get": {}
+    },
+    "/v1/learning/profit/programs/{policy_key}/rotate": {
+      "post": {}
+    },
+    "/v1/learning/profit/volume-calculator": {
       "post": {}
     },
     "/v1/learning/proof-key": {
@@ -682,11 +759,23 @@
     "/v1/memories/batch": {
       "post": {}
     },
+    "/v1/memories/batches/{event_id}": {
+      "get": {}
+    },
+    "/v1/memories/batches/{event_id}/retry": {
+      "post": {}
+    },
     "/v1/memories/bulk-delete": {
       "post": {}
     },
+    "/v1/memories/deletions/{receipt_id}": {
+      "get": {}
+    },
     "/v1/memories/jobs/status": {
       "post": {}
+    },
+    "/v1/memories/jobs/{job_id}": {
+      "get": {}
     },
     "/v1/memories/process": {
       "post": {}
@@ -754,30 +843,6 @@
       "post": {}
     },
     "/v1/models": {
-      "get": {}
-    },
-    "/v1/policies": {
-      "get": {}
-    },
-    "/v1/policies/compare": {
-      "post": {}
-    },
-    "/v1/policies/promote": {
-      "post": {}
-    },
-    "/v1/policies/rollback": {
-      "post": {}
-    },
-    "/v1/policies/status": {
-      "get": {}
-    },
-    "/v1/policies/train": {
-      "post": {}
-    },
-    "/v1/policies/{agent_type}/production": {
-      "get": {}
-    },
-    "/v1/policies/{agent_type}/status": {
       "get": {}
     },
     "/v1/procedures": {
@@ -860,35 +925,11 @@
     "/v1/release": {
       "get": {}
     },
-    "/v1/rl/canary/rollback": {
-      "post": {}
-    },
-    "/v1/rl/canary/start": {
-      "post": {}
-    },
-    "/v1/rl/canary/status": {
-      "get": {}
-    },
-    "/v1/rl/checkpoint/load": {
-      "post": {}
-    },
-    "/v1/rl/checkpoint/save": {
-      "post": {}
-    },
     "/v1/rl/evaluate": {
       "post": {}
     },
     "/v1/rl/metrics": {
       "get": {}
-    },
-    "/v1/rl/train/answer-agent": {
-      "post": {}
-    },
-    "/v1/rl/train/both": {
-      "post": {}
-    },
-    "/v1/rl/train/memory-manager": {
-      "post": {}
     },
     "/v1/search": {
       "post": {}
@@ -908,24 +949,12 @@
     "/v1/slo": {
       "get": {}
     },
-    "/v1/stats/stats": {
-      "get": {}
-    },
-    "/v1/support/admin/tickets": {
-      "get": {}
-    },
-    "/v1/support/admin/tickets/{ticket_id}": {
-      "patch": {}
-    },
     "/v1/support/tickets": {
       "get": {},
       "post": {}
     },
     "/v1/support/tickets/{ticket_id}": {
       "get": {}
-    },
-    "/v1/support/webhooks/tawkto": {
-      "post": {}
     },
     "/v1/temporal/facts": {
       "post": {}
@@ -978,9 +1007,6 @@
     },
     "/v1/token-packs/quota": {
       "get": {}
-    },
-    "/v1/token-packs/webhook": {
-      "post": {}
     },
     "/v1/url-import": {
       "get": {}
@@ -1074,9 +1100,6 @@
     "/v1/webhooks/failures/{failure_id}/replay": {
       "post": {}
     },
-    "/v1/webhooks/stripe": {
-      "post": {}
-    },
     "/v1/webhooks/{webhook_id}": {
       "delete": {},
       "get": {},
@@ -1117,5 +1140,5 @@
       "post": {}
     }
   },
-  "schema_head": "e5f6g7h8i868"
+  "schema_head": "pfsrc1121"
 }
