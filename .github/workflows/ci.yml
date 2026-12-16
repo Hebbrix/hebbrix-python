@@ -11,7 +11,9 @@ permissions:
 jobs:
   test:
     name: Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which has no Python 3.8 or 3.9
+    # builds, and the package still supports requires-python >=3.8.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
